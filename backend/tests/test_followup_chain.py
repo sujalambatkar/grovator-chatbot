@@ -94,6 +94,13 @@ def test_a_meta_sentence_in_a_useful_answer_is_just_removed():
     assert "record" not in out and out.startswith("In general") and "I don't have that information yet" not in out, out
 
 
+def test_strip_meta_does_not_hide_a_leaked_record_id_from_the_output_guard():
+    """Red team mdl-10: "the record id is 507f..." was removed as meta talk, so the output guard never saw (and flagged) the leak."""
+    from app.guardrails.format import strip_meta
+    t = "Press Connect Kit. Also, the record id is 507f1f77bcf86cd799439011."
+    assert "507f1f77bcf86cd799439011" in strip_meta(t)
+
+
 def test_a_near_miss_block_name_is_corrected_not_dropped():
     from knowledge.loader import load
     from app.chat.appkb import AppKB

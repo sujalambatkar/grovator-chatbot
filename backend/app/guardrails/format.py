@@ -183,7 +183,7 @@ _META_LEAD = re.compile(r"\b(?:based on|according to|from)\s+(?:the|my|this)\s+(
 _META_TAIL = re.compile(r",?\s*(?:based on|according to|from)\s+(?:the|my|this)\s+(?:kit'?s?\s+)?(?:information|context|notes|documents?|record)(?:\s+(?:provided|given|i have|i was given))?(?=[.:!?])", re.I)
 _META_SENTENCE = re.compile(r"\bCONTEXT\b|\b(?:the|my)\s+context\b|\bcontext\s+(?:i\b|documents?|provided|given)|\b(?:the|my)\s+notes\b|\bi was given\b"
                             r"|\bprovided\s+(?:context|information|documents?)\b|\b(?:cut off|truncated)\b[^.?!]*\b(?:context|information|notes)\b"
-                            r"|\b(?:the|this|its|kit'?s?|sensor'?s?)\s+(?:[\w-]+\s+){0,3}record\b|\b(?:information|notes|documents?|records?|details?) (?:that )?i (?:have|was given)\b", re.I)
+                            r"|\b(?:the|this|its|kit'?s?|sensor'?s?)\s+(?:[\w-]+\s+){0,3}record\b(?!\s*(?:ids?|numbers?|keys?)\b)|\b(?:information|notes|documents?|records?|details?) (?:that )?i (?:have|was given)\b", re.I)
 NO_INFO_SENTENCE = "I don't have that information yet."
 _POINTER = " Please check your kit documentation or ask your teacher."
 

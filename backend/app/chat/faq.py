@@ -51,7 +51,7 @@ class FaqIndex:
             need = w - _FREE - _WH
             shared = core & need
             if need:
-                if not (shared - _WEAK) or len(shared) / len(need) < 0.6:
+                if (not (shared - _WEAK) and need - _WEAK) or len(shared) / len(need) < 0.6:
                     continue
                 key = (len(shared) / len(need), -len(need))
             else:   # "what is Grovator": only free / question words, so the question must be the same
