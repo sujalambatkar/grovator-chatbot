@@ -5,8 +5,8 @@ aliases:
 - hall sensor
 - hall effect
 category: Input
-working: 'Detects a magnetic field: when a magnet comes near, it produces a signal, and a comparator gives a digital output. The sensor
-  list''s text contradicts itself about whether the output is HIGH or LOW when a magnet is detected (see GAPS.md).'
+working: 'Detects a magnetic field: when a magnet comes near, it produces a signal, and a comparator gives a digital output. The sensor list''s
+  text contradicts itself about whether the output is HIGH or LOW when a magnet is detected (see GAPS.md).'
 example_code: Hall_effect_sensor.py.py
 gateway_key: hall_effect_sensor
 description: 'Detects a magnetic field: when a magnet comes near, it produces a signal, and a comparator gives a digital output.'
@@ -30,17 +30,14 @@ kit_connections:
 - kit: esp32_kit
   interface: digital
   pins:
-  - pin: VCC
-    connects_to: 3.3V or 5V
-  - pin: GND
-    connects_to: Ground
   - pin: D0
-    connects_to: any digital GPIO pin of the controller
-  note: ''
+    connects_to: Available digital GPIO
+  note: 'The digital GPIO connector provides Signal, 5V and GND. The module''s operating voltage is not documented: verify the module voltage.'
   example_code: Halleffect Sensor.py
   source:
-    file: Sensor Details and Pin Configurations - ESP Sensor Iist.pdf
-    where: row for Hall Effect Sensor
+    file: grovator-esp32-gateway.json
+    where: devices.hall_effect_sensor
+  warning: Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required.
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

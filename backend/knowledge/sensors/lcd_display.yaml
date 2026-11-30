@@ -6,8 +6,7 @@ aliases:
 - i2c lcd
 - display
 category: Output
-working: Shows text, numbers and simple characters. The microcontroller sends commands and data over I2C to put characters at given
-  positions.
+working: Shows text, numbers and simple characters. The microcontroller sends commands and data over I2C to put characters at given positions.
 example_code: LCD.py
 gateway_key: i2c_lcd
 description: Shows text, numbers and simple characters.
@@ -34,18 +33,19 @@ kit_connections:
   interface: I2C
   pins:
   - pin: VCC
-    connects_to: 3.3 or 5V
+    connects_to: Verify module voltage
   - pin: GND
-    connects_to: Ground
+    connects_to: GND
   - pin: SDA
-    connects_to: any SDA pin of the controller
+    connects_to: Gateway SDA (GPIO21)
   - pin: SCL
-    connects_to: any SCL pin of the controller
-  note: ''
+    connects_to: Gateway SCL (GPIO22)
+  note: The I2C connector provides SDA, SCL, 3.3V, GND (SDA GPIO21, SCL GPIO22).
   example_code: LCD Display.py
   source:
-    file: Sensor Details and Pin Configurations - ESP Sensor Iist.pdf
-    where: row for LCD Display
+    file: grovator-esp32-gateway.json
+    where: devices.i2c_lcd
+  warning: Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required.
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

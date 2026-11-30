@@ -22,7 +22,15 @@ def _question_like(piece: str) -> bool:
 def split_questions(message: str) -> tuple[list[str], int]:
     """(parts, dropped). One part when the message is a single question; otherwise each question on its own, at most MAX_PARTS.
     Split on a question mark followed by more text, and on new lines."""
-    pieces = [p.strip() for p in re.split(r"(?<=\?)\s+|\n+", message.strip()) if p.strip()]
+    pieces = []
+    for p in re.split(r"(?<=\?)\s+|\n+", message.strip()):
+        # "what is an ultrasonic sensor and what is an apple": a new question word after "and" starts a new question (30 Nov)
+        bits = re.split(r",?\s+(?:and|also|then|plus)\s+(?=(?:what|how|why|where|which|who|when|can|could|should|is|are|do|does)\b)", p, flags=re.I)
+        if len(bits) > 1 and all(len(re.findall(r"\w+", b)) >= 3 for b in bits) and _question_like(bits[0]):
+            pieces += bits
+        else:
+            pieces.append(p)
+    pieces = [p.strip() for p in pieces if p.strip()]
     pieces = [p for p in pieces if len(re.findall(r"\w+", p)) >= 2 and not _GREETING_ONLY.match(p)]
     parts: list[str] = []
     for piece in pieces:   # "Explain the formula." after a question is part of that question, not a question of its own

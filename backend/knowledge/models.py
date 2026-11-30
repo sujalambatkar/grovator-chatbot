@@ -25,6 +25,23 @@ class Faq(_Model):
     triggers: list[str] = []  # extra phrasings a student may use ("it shows 0", "led not on")
 
 
+class FaqEntry(_Model):
+    """One student question with its checked answer (knowledge/faq/*.yaml)."""
+    id: str
+    tag: str
+    q: str
+    a: str
+    blocks: list[str] = []      # block-sheet titles the answer uses
+    status: Literal["", "basic_note", "needs_content"] = ""
+    also: list[str] = []        # other wordings of the same question
+
+
+class FaqSet(_Model):
+    title: str
+    source: str
+    entries: list[FaqEntry]
+
+
 # ------------------------------------------------------------------ sensors
 class I2C(_Model):
     address: str

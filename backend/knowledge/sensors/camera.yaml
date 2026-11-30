@@ -26,10 +26,12 @@ kit_connections:
   - pin: connection
     connects_to: USB port
   warning: ''
-  note: 'interface: usb'
+  note: ''
   source:
     file: grovator-esp32-gateway.json
     where: devices.camera
+  interface: USB
+  example_code: ''
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

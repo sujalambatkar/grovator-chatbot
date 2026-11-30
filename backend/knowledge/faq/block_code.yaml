@@ -1,0 +1,533 @@
+# Student questions about block coding, with answers from Grovator's own sheet (grovator_blockcode_questions.pdf).
+# `blocks:` must be block-sheet titles (checked by `python -m knowledge.validate`). Edit an answer here, no code change.
+title: Grovator block coding questions
+source: grovator_blockcode_questions.pdf
+entries:
+  # ---------------------------------------------------------------- block basics
+  - id: block_basics-1
+    tag: block_basics
+    q: "what are block codes"
+    also: ["what is block coding"]
+    a: "Block coding is a visual programming method where you create programs by connecting pre-designed blocks instead of typing code."
+  - id: block_basics-2
+    tag: block_basics
+    q: "how is block coding different from typing code"
+    a: "With block coding, you build a program by arranging visual blocks instead of typing commands. It helps beginners explore programming concepts visually."
+  - id: block_basics-3
+    tag: block_basics
+    q: "what categories of blocks are there"
+    a: "The block toolbox groups instructions by purpose. This set includes start and exit, conditions, logic, loops, variables, maths, text, functions, timing, mobile and Bluetooth communication, sensors and hardware control."
+  - id: block_basics-4
+    tag: block_basics
+    q: "how do blocks fit together"
+    a: "Blocks connect through compatible shapes or connection points. Arrange instruction blocks in sequence and place value blocks into the correct input spaces."
+  - id: block_basics-5
+    tag: block_basics
+    q: "in what order do the blocks run"
+    a: "The program generally follows the connected instruction sequence from the Start block. Instructions inside conditions and loops run according to those control rules."
+  - id: block_basics-6
+    tag: block_basics
+    q: "do i need the Start block"
+    blocks: ["Start"]
+    a: "Use the Start block to mark where the program begins. Connect the instructions that should run after startup."
+  - id: block_basics-7
+    tag: block_basics
+    q: "what does the Use [Sensor] block do"
+    blocks: ["Use [Sensor]"]
+    a: "Use [Sensor] identifies or selects the sensor for the program. Then use the relevant sensor-reading block to obtain its value."
+  - id: block_basics-8
+    tag: block_basics
+    q: "how do i stop my program using a block"
+    blocks: ["Exit program"]
+    a: "Use Exit program at the point where you want program execution to stop."
+
+  # ---------------------------------------------------------------- logic and conditions
+  - id: logic_conditions-1
+    tag: logic_conditions
+    q: "what does the If ... do block do"
+    blocks: ["If ... do"]
+    a: "The If ... do block runs the instructions inside it only when its condition evaluates to True."
+  - id: logic_conditions-2
+    tag: logic_conditions
+    q: "how do i add an else part to my if block"
+    also: ["where is the else block", "where is the else if block", "how do i add else if to my if block", "where do i find the else",
+           "how do i use else", "how do i use else if"]
+    blocks: ["If ... do"]
+    a: "There is no separate else block. Open the settings option on the If ... do block itself: it has else and else if parts that you drag and drop into the If ... do block. Use else for instructions that should run when the condition is False, and else if to check another condition."
+  - id: logic_conditions-3
+    tag: logic_conditions
+    q: "how do i check more than two conditions"
+    blocks: ["If ... do", "And / Or"]
+    a: "Combine conditions with And / Or blocks or use nested If ... do blocks. AND requires all conditions to be true; OR requires at least one."
+  - id: logic_conditions-4
+    tag: logic_conditions
+    q: "how do i compare two values"
+    blocks: ["Comparison (=)"]
+    a: "Use the Comparison block and select the required operator. Use greater-than (>) to check whether a value exceeds 50; '=' checks equality and '≠' checks whether values differ."
+  - id: logic_conditions-5
+    tag: logic_conditions
+    q: "which block checks if a value is greater than 50"
+    blocks: ["Comparison (=)"]
+    a: "Use the Comparison block and select the required operator. Use greater-than (>) to check whether a value exceeds 50; '=' checks equality and '≠' checks whether values differ."
+  - id: logic_conditions-6
+    tag: logic_conditions
+    q: "what is the difference between = and ≠"
+    blocks: ["Comparison (=)"]
+    a: "Use the Comparison block and select the required operator. '=' checks whether two values are equal and '≠' checks whether they differ. Use greater-than (>) to check whether a value exceeds a limit."
+  - id: logic_conditions-7
+    tag: logic_conditions
+    q: "when should i use AND and when OR"
+    also: ["what is the difference between and and or"]
+    blocks: ["And / Or"]
+    a: "Use AND when every condition must be true. Use OR when at least one condition can be true. Combine sensor readings with comparison blocks to check multiple conditions."
+  - id: logic_conditions-8
+    tag: logic_conditions
+    q: "how do i check two sensors at the same time"
+    blocks: ["And / Or"]
+    a: "Use AND when every condition must be true. Use OR when at least one condition can be true. Combine sensor readings with comparison blocks to check multiple conditions."
+  - id: logic_conditions-9
+    tag: logic_conditions
+    q: "what does the Not block do"
+    blocks: ["Not"]
+    a: "The Not block reverses a Boolean condition: True becomes False, and False becomes True."
+  - id: logic_conditions-10
+    tag: logic_conditions
+    q: "where do i use the True / False block"
+    blocks: ["True / False"]
+    a: "Use True and False blocks wherever a Boolean value is required, such as a logic test or an If condition."
+  - id: logic_conditions-11
+    tag: logic_conditions
+    q: "what is the Null block for"
+    blocks: ["Null"]
+    a: "Null represents the absence of a value or an empty value. Use it where the block input or operation expects a null value."
+  - id: logic_conditions-12
+    tag: logic_conditions
+    q: "why is my if block never running"
+    blocks: ["If ... do"]
+    a: "Check that the condition can become True, the comparison operator and threshold are correct, and the sensor or variable is updated before the If block is evaluated."
+  - id: logic_conditions-13
+    tag: logic_conditions
+    q: "how do i turn something on when a value is high and off when it is low"
+    blocks: ["If ... do", "Comparison (=)"]
+    a: "Read the value, compare it with your threshold, then use If ... do to turn the output on when the condition is met. Add an else action to turn it off otherwise."
+  - id: logic_conditions-14
+    tag: logic_conditions
+    q: "how do i check if a value is between 20 and 30"
+    blocks: ["Comparison (=)", "And / Or"]
+    a: "Use two comparisons, value ≥ 20 and value ≤ 30, and combine them with AND so both limits must be satisfied."
+
+  # ---------------------------------------------------------------- loops
+  - id: loops-1
+    tag: loops
+    q: "what does the Repeat n times block do"
+    blocks: ["Repeat n times"]
+    a: "Repeat n times runs the blocks inside it a fixed number of times. Set n to 5 to repeat the enclosed instructions five times."
+  - id: loops-2
+    tag: loops
+    q: "how do i repeat something 5 times"
+    blocks: ["Repeat n times"]
+    a: "Repeat n times runs the blocks inside it a fixed number of times. Set n to 5 to repeat the enclosed instructions five times."
+  - id: loops-3
+    tag: loops
+    q: "what is the difference between repeat while and repeat until"
+    blocks: ["Repeat while / until"]
+    a: "Repeat while continues as long as its condition is True. Repeat until continues until its stopping condition becomes True."
+  - id: loops-4
+    tag: loops
+    q: "how do i make my program run forever"
+    blocks: ["Repeat while / until", "True / False"]
+    a: "Use Repeat while / until with a condition that remains true for continuous execution. Include a suitable exit condition or Break out of loop when needed."
+  - id: loops-5
+    tag: loops
+    q: "how do i stop a loop"
+    blocks: ["Break out of loop"]
+    a: "Use Break out of loop to exit the current loop before it would normally finish."
+  - id: loops-6
+    tag: loops
+    q: "what is the difference between break and continue"
+    blocks: ["Break out of loop"]
+    a: "Break exits the loop. Continue skips the remaining instructions in the current iteration and moves to the next iteration, if supported."
+  - id: loops-7
+    tag: loops
+    q: "why does my program freeze inside a loop"
+    blocks: ["Repeat while / until"]
+    a: "Check whether the loop condition can become false, whether the loop updates the values used by that condition, and whether a Pause block is needed to prevent an excessively fast loop."
+  - id: loops-8
+    tag: loops
+    q: "why does my sensor read only once"
+    blocks: ["Repeat while / until"]
+    a: "Place the sensor-reading block inside a Repeat while / until loop for repeated readings. A block outside the loop normally runs only once as execution reaches it."
+  - id: loops-9
+    tag: loops
+    q: "can i put a loop inside another loop"
+    blocks: ["Repeat n times"]
+    a: "Yes. Place one Repeat n times loop inside another loop to create a nested loop. The inner instructions run for each outer-loop iteration."
+  - id: loops-10
+    tag: loops
+    q: "how do i count how many times the loop has run"
+    blocks: ["Change variable by"]
+    a: "Create a variable, initialize it before the loop, then use Change variable by to increase it by 1 during each iteration."
+
+  # ---------------------------------------------------------------- variables
+  - id: variables-1
+    tag: variables
+    q: "what is a variable"
+    a: "A variable is a named place to store a value, such as a sensor reading, counter or calculated result, so the program can use it later."
+  - id: variables-2
+    tag: variables
+    q: "how do i create a variable"
+    blocks: ["Set variable to"]
+    a: "Create or select a variable in the variable tools, then use Set variable to to give it an initial value."
+  - id: variables-3
+    tag: variables
+    q: "how do i store a sensor value"
+    blocks: ["Set variable to"]
+    a: "Read the sensor using its sensor block, then connect that reading to Set variable to so the value is stored in a variable."
+  - id: variables-4
+    tag: variables
+    q: "what does Change variable by do"
+    blocks: ["Change variable by"]
+    a: "Change variable by adds the specified amount to the variable's current value. A negative amount decreases it."
+  - id: variables-5
+    tag: variables
+    q: "what is the difference between Set variable to and Change variable by"
+    blocks: ["Set variable to", "Change variable by"]
+    a: "Set variable to replaces the current value. Change variable by adjusts the existing value by adding the specified amount."
+  - id: variables-6
+    tag: variables
+    q: "how do i decrease a number by 1"
+    blocks: ["Change variable by"]
+    a: "Use Change variable by with -1 to decrease the variable's current value by one."
+  - id: variables-7
+    tag: variables
+    q: "how do i use a stored value in another block"
+    blocks: ["Variable"]
+    a: "Use the Variable value block to insert the stored value into another block's input, such as a comparison, calculation or print message."
+  - id: variables-8
+    tag: variables
+    q: "why is my variable value not updating"
+    blocks: ["Set variable to"]
+    a: "Check that Set variable to or Change variable by is reached, the correct variable is selected, and a later block is not overwriting its value."
+
+  # ---------------------------------------------------------------- math
+  - id: math-1
+    tag: math
+    q: "how do i add two numbers"
+    blocks: ["Arithmetic (+, -, x, /, power)"]
+    a: "Use the Arithmetic block, select addition (+), and connect the two numbers to its inputs."
+  - id: math-2
+    tag: math
+    q: "how do i find the remainder of a division"
+    blocks: ["Remainder of a / b"]
+    a: "Use Remainder of a / b. It returns the remainder left after dividing a by b."
+  - id: math-3
+    tag: math
+    q: "how do i check if a number is even or odd"
+    blocks: ["Number is even / odd / prime ..."]
+    a: "Use Number is even / odd / prime ... to test whether the number is even or odd."
+  - id: math-4
+    tag: math
+    q: "how do i round a reading to 2 decimal places"
+    blocks: ["Round off number till number of digits"]
+    a: "Use Round off number till number of digits and set the number of digits to 2."
+  - id: math-5
+    tag: math
+    q: "what is the difference between round, round up and round down"
+    blocks: ["Round (round, round up, round down)"]
+    a: "Round selects the nearest value, Round up moves upward to the next integer, and Round down moves downward to the lower integer."
+  - id: math-6
+    tag: math
+    q: "how do i keep a value between 0 and 100"
+    blocks: ["Constrain value low high"]
+    a: "Use Constrain value low high with low set to 0 and high set to 100."
+  - id: math-7
+    tag: math
+    q: "how do i get a random number from 1 to 10"
+    blocks: ["Random integer from a to b"]
+    a: "Use Random integer from a to b and set a to 1 and b to 10."
+  - id: math-8
+    tag: math
+    q: "what does Random fraction give"
+    blocks: ["Random fraction"]
+    a: "Random fraction generates a random fractional number. Check the block's help or tooltip for its exact output range."
+  - id: math-9
+    tag: math
+    q: "how do i find the average of a list of readings"
+    blocks: ["Sum of list (sum, min, max, average ...)"]
+    a: "Use the Sum of list block's operation selector and choose average for the mean."
+  - id: math-10
+    tag: math
+    q: "how do i find the highest reading"
+    blocks: ["Sum of list (sum, min, max, average ...)"]
+    a: "Use the Sum of list block's operation selector and choose max for the highest value."
+  - id: math-11
+    tag: math
+    q: "how do i find a square root"
+    blocks: ["Square root / absolute / ..."]
+    a: "Use the Square root / absolute / ... maths block and select square root."
+  - id: math-12
+    tag: math
+    q: "where is the pi value"
+    blocks: ["Constants (pi ...)"]
+    a: "Use the Constants block and select pi (π) where a calculation requires it."
+  - id: math-13
+    tag: math
+    q: "what does the correlation coefficient block tell me"
+    blocks: ["Correlation coefficient of (list) and (list)"]
+    a: "Use Correlation coefficient of (list) and (list) with the two lists of readings to calculate how strongly they are correlated."
+
+  # ---------------------------------------------------------------- text and output
+  - id: text_output-1
+    tag: text_output
+    q: "how do i print a message"
+    blocks: ["Print text"]
+    a: "Use Print text and enter or connect the message you want to display."
+  - id: text_output-2
+    tag: text_output
+    q: "how do i print a sensor value with a label"
+    blocks: ["Create text with", "Print text"]
+    a: "Use Create text with to combine a label and the sensor value, then connect the result to Print text."
+  - id: text_output-3
+    tag: text_output
+    q: "how do i join two texts"
+    blocks: ["Create text with"]
+    a: "Use Create text with and connect the text pieces in the order you want them joined."
+  - id: text_output-4
+    tag: text_output
+    q: "how do i add text to the end of a variable"
+    blocks: ["To item append text"]
+    a: "Use To item append text to add the new text to the end of the selected text item or variable."
+  - id: text_output-5
+    tag: text_output
+    q: "how do i count the letters in a word"
+    blocks: ["Length of text"]
+    a: "Use Length of text and connect the word or text value. The block returns the number of characters."
+  - id: text_output-6
+    tag: text_output
+    q: "how do i take input from the user"
+    blocks: ["Prompt for text / number with message"]
+    a: "Use Prompt for text / number with message. Provide a prompt and choose whether the expected input is text or a number."
+  - id: text_output-7
+    tag: text_output
+    q: "how do i change text to capital letters"
+    blocks: ["To UPPER CASE / lower case / Title Case"]
+    a: "Use To UPPER CASE / lower case / Title Case and select the required text format."
+  - id: text_output-8
+    tag: text_output
+    q: "how do i replace one word with another"
+    blocks: ["Replace old text with new text from text"]
+    a: "Use Replace old text with new text from text. Provide the original text, the word to find and the replacement."
+  - id: text_output-9
+    tag: text_output
+    q: "how do i get part of a text"
+    blocks: ["In text get substring"]
+    a: "Use In text get substring and specify the source text and the required start and end positions."
+  - id: text_output-10
+    tag: text_output
+    q: "how do i remove extra spaces"
+    blocks: ["Trim spaces from text"]
+    a: "Use Trim spaces from text to remove unwanted leading and trailing spaces."
+
+  # ---------------------------------------------------------------- functions and timing
+  - id: functions_timing-1
+    tag: functions_timing
+    q: "what is a function and why should i use one"
+    blocks: ["To do something (function)"]
+    a: "A function is a reusable group of instructions. Use To do something (function) to define it, place the required steps inside it and call it when needed."
+  - id: functions_timing-2
+    tag: functions_timing
+    q: "how do i make my own function"
+    blocks: ["To do something (function)"]
+    a: "A function is a reusable group of instructions. Use To do something (function) to define it, place the required steps inside it and call it when needed."
+  - id: functions_timing-3
+    tag: functions_timing
+    q: "what is the difference between a function with return and without return"
+    blocks: ["To do something (function)", "To do something, with return (function)"]
+    a: "A function without return performs actions but does not send a result back. A function with return provides a value that another block can use."
+  - id: functions_timing-4
+    tag: functions_timing
+    q: "how do i call my function"
+    blocks: ["Function Name"]
+    a: "Use the Function Name block to call the function you created. Make sure the function is defined in the program."
+  - id: functions_timing-5
+    tag: functions_timing
+    q: "what does the If ... return block do"
+    blocks: ["If ... return"]
+    a: "If ... return checks a condition and returns a value or exits the function when that condition is met, according to the function's return setup."
+  - id: functions_timing-6
+    tag: functions_timing
+    q: "how do i make the program wait for 2 seconds"
+    blocks: ["Pause for n second(s)"]
+    a: "Use Pause for n second(s) and set the duration to 2 seconds."
+  - id: functions_timing-7
+    tag: functions_timing
+    q: "how do i use a variable as the waiting time"
+    blocks: ["Pause for [value] second(s)"]
+    a: "Connect the variable or value to the Pause for [value] second(s) input so the delay uses that value."
+  - id: functions_timing-8
+    tag: functions_timing
+    q: "why should i add a pause inside a loop"
+    blocks: ["Pause for n second(s)"]
+    a: "A pause slows the loop, gives sensors and connected devices time to respond, and makes repeated output easier to observe."
+
+  # ---------------------------------------------------------------- mobile and Bluetooth
+  - id: mobile_bluetooth-1
+    tag: mobile_bluetooth
+    q: "how do i connect my program to the mobile app"
+    blocks: ["Connect to mobile"]
+    a: "Use Connect to mobile to establish a connection with the supported mobile app. Follow the pairing instructions for your setup."
+  - id: mobile_bluetooth-2
+    tag: mobile_bluetooth
+    q: "how do i send a message to my phone"
+    blocks: ["Print text to mobile: Message"]
+    a: "Use Print text to mobile: Message and enter or connect the message you want to send."
+  - id: mobile_bluetooth-3
+    tag: mobile_bluetooth
+    q: "how do i send a sensor value to my phone in colour"
+    blocks: ["Print text to mobile: [value] with color"]
+    a: "Use Print text to mobile: [value] with color. Connect the sensor value and select a supported colour."
+  - id: mobile_bluetooth-4
+    tag: mobile_bluetooth
+    q: "how do i read data sent from my phone"
+    blocks: ["Read data from mobile for: key"]
+    a: "Use Read data from mobile for: key and provide the key used by the mobile app to send the data."
+  - id: mobile_bluetooth-5
+    tag: mobile_bluetooth
+    q: "how do i check if the phone has sent anything"
+    blocks: ["Is data received from mobile for: key"]
+    a: "Use Is data received from mobile for: key with the matching key to check whether data has arrived."
+  - id: mobile_bluetooth-6
+    tag: mobile_bluetooth
+    q: "how do i clear old data from the mobile"
+    blocks: ["Erase mobile data at: key"]
+    a: "Use Erase mobile data at: key and specify the key whose stored data you want to clear."
+  - id: mobile_bluetooth-7
+    tag: mobile_bluetooth
+    q: "how do i connect to Bluetooth"
+    blocks: ["Connect to Bluetooth"]
+    a: "Use Connect to Bluetooth and follow the pairing or connection process supported by your device."
+  - id: mobile_bluetooth-8
+    tag: mobile_bluetooth
+    q: "how do i send a value over Bluetooth"
+    blocks: ["Print text to Bluetooth: [value] with color"]
+    a: "Use Print text to Bluetooth: [value] with color to send the selected value over the Bluetooth connection."
+
+  # ---------------------------------------------------------------- sensor and actuator blocks
+  - id: sensor_actuator_blocks-1
+    tag: sensor_actuator_blocks
+    q: "how do i blink an LED using blocks"
+    blocks: ["Set LED as Output at Pin", "Turn On/Off LED", "Pause for n second(s)", "Repeat while / until"]
+    a: "Set the LED pin as an output, then use a loop with Turn On/Off LED and Pause blocks to switch it on and off repeatedly."
+  - id: sensor_actuator_blocks-2
+    tag: sensor_actuator_blocks
+    q: "why do i need to set a pin as output before turning on the buzzer"
+    blocks: ["Set Buzzer as Output at Pin", "Turn On/Off Buzzer"]
+    a: "Configure the buzzer pin as an output so the controller can drive it. Use Set Buzzer as Output at Pin before Turn On/Off Buzzer."
+  - id: sensor_actuator_blocks-3
+    tag: sensor_actuator_blocks
+    q: "how do i read the value of an IR sensor"
+    blocks: ["Set IR Sensor as Input at Pin", "Get IR Sensor Value from Pin"]
+    a: "Configure the pin using Set IR Sensor as Input at Pin, then use Get IR Sensor Value from Pin to read it."
+  - id: sensor_actuator_blocks-4
+    tag: sensor_actuator_blocks
+    q: "what is the block order to measure distance with the ultrasonic sensor"
+    blocks: ["Set Ultrasonic Sensor as Echo Input at Pin and Trigger Output at Pin", "Calculate Distance (Logic)", "Get Distance with Echo and Trigger Pin"]
+    a: "Configure echo and trigger pins with Set Ultrasonic Sensor as Echo Input at Pin and Trigger Output at Pin. Then use the distance reading/calculation blocks with those pins."
+  - id: sensor_actuator_blocks-5
+    tag: sensor_actuator_blocks
+    q: "how do i show a value on the LCD"
+    blocks: ["Display Text in Row", "Clear LCD Display"]
+    a: "Use Display Text in Row to show the value or message in the required LCD row. Use Clear LCD Display when you need to clear the screen."
+  - id: sensor_actuator_blocks-6
+    tag: sensor_actuator_blocks
+    q: "how do i change the angle of a servo"
+    blocks: ["Set Servo Motor as Output at Pin (Variable name)", "Change Servo Duty Cycle"]
+    a: "Configure the servo signal pin using Set Servo Motor as Output at Pin, then use Change Servo Duty Cycle with the required control value."
+  - id: sensor_actuator_blocks-7
+    tag: sensor_actuator_blocks
+    q: "how do i control the speed of a motor"
+    blocks: ["Set pin as Speed Control Pin at GPIO", "Set Motor Speed to"]
+    a: "Configure the motor control GPIO using Set pin as Speed Control Pin at GPIO, then use Set Motor Speed to with the required speed value."
+
+  # ---------------------------------------------------------------- program logic
+  - id: program_logic-1
+    tag: program_logic
+    q: "how do i turn on a buzzer when an object is detected"
+    blocks: ["Get IR Sensor Value from Pin", "If ... do", "Turn On/Off Buzzer"]
+    a: "Read the IR sensor, check the detection condition with If ... do, and use Turn On/Off Buzzer to control the alarm."
+  - id: program_logic-2
+    tag: program_logic
+    q: "how do i switch on a light when it gets dark"
+    blocks: ["Get LDR Sensor Value from Pin", "If ... do", "Turn On/Off LED"]
+    a: "Read the LDR sensor, check the darkness threshold with If ... do, and control the LED with Turn On/Off LED."
+  - id: program_logic-3
+    tag: program_logic
+    q: "how do i start a water pump when the soil is dry"
+    blocks: ["Get Moisture Sensor Value from Pin", "If ... do", "Turn On/Off Relay"]
+    a: "Read the moisture sensor, compare its reading with a dry-soil threshold using If ... do, and control the pump through Turn On/Off Relay. Confirm the sensor scale and relay wiring."
+  - id: program_logic-4
+    tag: program_logic
+    q: "how do i sound an alarm when it rains"
+    blocks: ["Get Raindrop Sensor Value from Pin", "If ... do", "Turn On/Off Buzzer"]
+    a: "Read the raindrop sensor, check the rain-detection condition using If ... do, and use Turn On/Off Buzzer to sound the alarm."
+  - id: program_logic-5
+    tag: program_logic
+    q: "how do i count how many times motion is detected"
+    blocks: ["Get Motion Sensor Value from Pin", "Change variable by"]
+    a: "Read the motion sensor and, whenever motion is detected, use Change variable by to increase a counter by 1. Add logic to avoid counting the same detection repeatedly."
+  - id: program_logic-6
+    tag: program_logic
+    q: "how do i turn on one LED for hot and another for cold"
+    blocks: ["Get Temperature", "If ... do", "Turn On/Off LED"]
+    a: "Read the temperature, use If ... do with the selected threshold, and control the hot and cold indicator LEDs with Turn On/Off LED blocks."
+  - id: program_logic-7
+    tag: program_logic
+    q: "how do i make a buzzer beep three times when there is a flame"
+    blocks: ["Get Flame Sensor Value from Pin", "Repeat n times", "Turn On/Off Buzzer"]
+    a: "Read the flame sensor and check the detection condition. When flame is detected, use Repeat n times set to 3 with buzzer on, pause and buzzer off steps."
+
+  # ---------------------------------------------------------------- debugging logic
+  - id: debugging_logic-1
+    tag: debugging_logic
+    q: "my loop never stops, what is wrong"
+    a: "Check the loop condition and make sure the value used by that condition can change. Add a Break out of loop block or an exit condition if the loop should stop."
+  - id: debugging_logic-2
+    tag: debugging_logic
+    q: "my LED stays on all the time, what is wrong with my logic"
+    a: "Check that the program includes both ON and OFF actions, that the condition can change, and that the LED pin is configured correctly as an output."
+  - id: debugging_logic-3
+    tag: debugging_logic
+    q: "my buzzer beeps even when nothing is detected"
+    a: "Check the sensor reading and detection threshold, confirm the comparison operator, and verify that the buzzer is turned off in the non-detection case."
+  - id: debugging_logic-4
+    tag: debugging_logic
+    q: "the value prints only once"
+    a: "Place the sensor-read and Print text blocks inside a Repeat while / until loop for repeated readings."
+  - id: debugging_logic-5
+    tag: debugging_logic
+    q: "the values print too fast to read"
+    a: "Add a Pause for n second(s) block between readings or print actions to slow down the output."
+  - id: debugging_logic-6
+    tag: debugging_logic
+    q: "my if and else both seem to run"
+    a: "Check whether the If and else sections are nested correctly in the same conditional block. They should be alternative branches of one If ... do condition."
+  - id: debugging_logic-7
+    tag: debugging_logic
+    q: "my counter always shows 1"
+    a: "Initialize the counter before the loop, then use Change variable by to increment it for each intended event. Check that Set variable to is not resetting it each time."
+  - id: debugging_logic-8
+    tag: debugging_logic
+    q: "my blocks are not connecting"
+    a: "Check that the block shapes and input types are compatible, and that you are connecting the correct output to the correct input."
+  - id: debugging_logic-9
+    tag: debugging_logic
+    q: "can you check the order of my blocks"
+    a: "Type your blocks in the chat in order, from the Start block down. I can then review the order and explain likely issues."
+  - id: debugging_logic-10
+    tag: debugging_logic
+    q: "explain what this program does step by step"
+    a: "Type the blocks of your program in the chat in order, from the Start block down. I can walk through them in execution order and explain what each part does."
+  - id: debugging_logic-11
+    tag: debugging_logic
+    q: "give me a hint for my logic, not the full answer"
+    a: "Tell me what you want the program to do and type your current block logic in the chat. I can give you a step-by-step hint without providing the complete solution."

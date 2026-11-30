@@ -7,8 +7,8 @@ aliases:
 - light dependent resistor
 - ldr module
 category: Input
-working: 'Detects light intensity: the LDR''s resistance falls in bright light and rises in the dark. A comparator (adjustable) gives
-  a digital HIGH when the light is above the threshold and LOW when it is dark.'
+working: 'Detects light intensity: the LDR''s resistance falls in bright light and rises in the dark. A comparator (adjustable) gives a digital
+  HIGH when the light is above the threshold and LOW when it is dark.'
 example_code: LDR_sensor.py.py
 gateway_key: ldr_module
 description: 'Detects light intensity: the LDR''s resistance falls in bright light and rises in the dark.'
@@ -32,17 +32,14 @@ kit_connections:
 - kit: esp32_kit
   interface: digital
   pins:
-  - pin: VCC
-    connects_to: 3.3V or 5V
-  - pin: GND
-    connects_to: Ground
   - pin: D0
-    connects_to: any digital GPIO pin of the controller
-  note: ''
+    connects_to: Available digital GPIO
+  note: 'The digital GPIO connector provides Signal, 5V and GND. The module''s operating voltage is not documented: verify the module voltage.'
   example_code: LDR Sensor.py
   source:
-    file: Sensor Details and Pin Configurations - ESP Sensor Iist.pdf
-    where: row for LDR Sensor
+    file: grovator-esp32-gateway.json
+    where: devices.ldr_module
+  warning: Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required.
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

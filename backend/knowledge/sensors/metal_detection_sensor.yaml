@@ -5,8 +5,8 @@ aliases:
 - metal detector
 - metal sensor
 category: Input
-working: Detects nearby metal. It makes an electromagnetic field that a metal object disturbs; a comparator (adjustable) gives a digital
-  HIGH when metal is detected and LOW when not.
+working: Detects nearby metal. It makes an electromagnetic field that a metal object disturbs; a comparator (adjustable) gives a digital HIGH
+  when metal is detected and LOW when not.
 example_code: Metal_detector.py.py
 gateway_key: metal_detection_sensor
 description: Detects nearby metal.
@@ -30,17 +30,14 @@ kit_connections:
 - kit: esp32_kit
   interface: digital
   pins:
-  - pin: VCC
-    connects_to: 3.3V or 5V
-  - pin: GND
-    connects_to: Ground
   - pin: D0
-    connects_to: any digital GPIO pin of the controller
-  note: ''
+    connects_to: Available digital GPIO
+  note: 'The digital GPIO connector provides Signal, 5V and GND. The module''s operating voltage is not documented: verify the module voltage.'
   example_code: Metal Detector Sensor.py
   source:
-    file: Sensor Details and Pin Configurations - ESP Sensor Iist.pdf
-    where: row for Metal Detection Sensor
+    file: grovator-esp32-gateway.json
+    where: devices.metal_detection_sensor
+  warning: Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required.
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

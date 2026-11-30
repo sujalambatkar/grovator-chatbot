@@ -8,6 +8,7 @@ import difflib
 import re
 from dataclasses import dataclass, field
 
+from app.chat.faq import FaqIndex, render as render_faq
 from app.guardrails.hazard import detect_hazard
 from knowledge.loader import Knowledge
 
@@ -85,8 +86,48 @@ _BUILD = re.compile(r"\b(?:how (?:do|can|should|to) (?:i |we )?(?:create|build|m
                     r"|\bstep[- ]by[- ]step\b|\bbuild guide\b|\bcreate this (?:application|project)\b", re.I)
 _FACT_Q = re.compile(r"\b(?:i2c|i²c)? ?address\b|\bfrequency\b|\bbaud(?: rate)?\b|\bwhich interface\b|\bwhat interface\b|\b(?:i2c|uart)\b[^?.!]{0,20}\b(?:or|and)\b[^?.!]{0,20}\b(?:uart|i2c)\b|\bvariable names?\b|\bdevice type\b|\bsensor type\b", re.I)
 _CODE_TOKEN = re.compile(r"[a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)*\([^)]*\)|\bwhile true\b|\bi2c\([^)]*\)", re.I)
+_VOLT_Q = re.compile(r"\bvolt(?:age|s)?\b|\bpower supply\b|\bhow much power\b", re.I)
+# one attribute of the sensor (not its description): "what is the range / accuracy / current of X"
+_ATTR_Q = re.compile(r"\b(?:range|accuracy|accurate|precision|resolution|current|amps?|power consumption|consum\w*|draws?|sensitivity|response time|lifespan|size|weight|price|cost|temperature range)\b", re.I)
+_SHIFT_RULE = "Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required."
+_SHIFT_PLAIN = "Don't assume a 5V signal is safe for the ESP32's pins: use level shifting when needed."
 _TROUBLE = re.compile(r"\bnot working\b|\bnot (?:detect|reading|respond|turn|light|show)\w*|\bdoes(?:n't| not)\b|\bwon'?t\b|\bwrong\b|\bproblem|\berror\b|\bbroken\b|\bfix\b|\bissue\b|\bwhat if\b|\bfaulty\b", re.I)
-_ABOUT = re.compile(r"^\W*(?:what(?:'s| is| are| does| do)?|how does|how do|explain|tell me about|describe|about|info(?:rmation)? (?:on|about)|details? (?:of|about|on))\b", re.I)
+_ABOUT = re.compile(r"^\W*(?:what(?:'s| is| are| does| do)|how (?:does|do) [^?.!]{1,50} work|explain|tell me about|describe|about|info(?:rmation)? (?:on|about)|details? (?:of|about|on))\b", re.I)
+# Templates (0-token answers) are for PLAIN questions only. A negated or qualified question is read by the model, whatever it mentions.
+_QUALIFIED = re.compile(r"\b(?:not|never|without|only|why|important|safe|safely|dangerous|risky|didn'?t|don'?t|doesn'?t|isn'?t|aren'?t|can'?t|won'?t|wasn'?t|didnt|dont|doesnt|isnt|arent|cant|wont)\b|n't\b", re.I)
+_PLAIN_LEAD = re.compile(r"^\W*(?:(?:please|and|ok|okay|so|now|also|then|hey|hi|hello)\W+)*(?:how|what|whats|which|where|show|list|give|tell|display|explain|describe|define|connect|wire|plug|attach|hook|name|pins?|pinout|wiring|blocks?|sensors?)\b", re.I)
+_LOOKUP = re.compile(r"\b(?:locate|find|where)\b", re.I)
+# the record's wiring rows are sent only when the question is about wiring, power, the kit or something not working (30 Nov: "what is it used in"
+# carried both kits' wiring and pin lists, ~200 tokens nobody asked for)
+_NEEDS_WIRING = re.compile(
+    r"\b(?:volt\w*|power\w*|supply|\d(?:\.\d)? ?v|ground|gnd|vcc|kits?|controller|esp ?32|gateway|board|safe\w*|short\w*|burn\w*|current)\b"
+    r"|\b(?:not|never|doesn'?t|does not|won'?t|isn'?t|is not|can'?t|cannot|didn'?t|stopped|stops)\b[^?.!]{0,30}\b(?:work\w*|turn\w*|run\w*|start\w*|respond\w*|on|light\w*|read\w*|detect\w*|beep\w*|spin\w*|move\w*|show\w*)\b"
+    r"|\bkeeps?\b|\bstuck\b|\bbroken\b|\bfix\b|\bproblems?\b|\btroubleshoot\w*|\bwrong\b|\bwhat if\b", re.I)
+_PURPOSE_Q = re.compile(r"\b(?:used? for|uses|good for|purpose|applications?|real[- ]world|examples? of|in real life|what can i (?:do|build|make)|benefits?|advantages?)\b", re.I)
+
+# ---- template coverage (28 Nov: "what is it used in" got the "What it is" card) -------------------------------------------------------
+# A template answers a question only if EVERY word is covered: the template's own vocabulary, a sensor/kit/block name, or filler.
+# Any word left over ("used in", "made of", "battery", "when wet") means the student asked something the card does not say: the model reads it.
+_FILLER = set("""please pls and ok okay so now also then hey hi hello the a an it its it's this that these those my i me you your
+    sensor sensors module modules device devices kit board one s us we our exactly actually just again quickly briefly simply""".split())
+_ABOUT_WORDS = set("""what whats is are was does do how work works working explain tell about describe info information on details detail of
+    mean means meant measure measures detect detects sense senses""".split())
+_CONNECT_WORDS = set("""how do does should i to connect connecting connected connection connections wire wires wiring wired plug plugged
+    attach attached hook hooked up pin pins gpio gpios pinout port ports terminal terminals circuit where go goes which what are is
+    with into together show give tell explain need needs both each them all and use uses number numbers of on
+    vcc vin gnd ground sda scl trig echo d0 a0 do ao rx tx rxd txd signal data out sig""".split())
+_PROGRAM_WORDS = set("blocks block program code build create make project application steps".split())
+_VOLT_WORDS = set("""what which how much is are does do it need needs voltage voltages volt volts v power powered supply run runs use uses
+    require requires required operating operate work works working at on input many of""".split())
+
+
+def uncovered_words(message: str, allowed: set[str], strong: list) -> list[str]:
+    """The words of the question that neither the template's vocabulary, a known name, nor filler explains."""
+    t = norm(message)
+    for pat, _kind, _ident in strong:
+        t = pat.sub(" ", t)
+    return [w for w in re.findall(r"[a-z0-9']+", t.replace("’", "'")) if w not in _FILLER and w not in allowed and not w.isdigit() and not re.fullmatch(r"v\d+", w)]
+
 _EXAMPLE = re.compile(r"\bexample (?:code|program)|\bsample (?:code|program)|\bpython file\b", re.I)
 _LIST_Q = re.compile(r"\b(?:which|what|list|show|give me|all|how many|name)\b[^?.!]{0,30}\b(?:sensors|modules|devices|actuators|components|peripherals)\b|\bsensors? list\b", re.I)
 _PINRULE_Q = re.compile(r"\b(?:which|what|list|show|tell me)\b[^?.!]{0,30}\b(?:pins?|gpio|ports?|connectors?|terminals?)\b[^?.!]{0,40}\b(?:digital|analog|i2c|uart|relay|rx|tx|sda|scl|motor|keypad)\b"
@@ -100,17 +141,32 @@ _DEF_CUE = re.compile(r"\b(?:do|does|work|works|working|is|are|mean|means|for|us
 _CALC_Q = re.compile(r"\bformula\b|\bequation\b|\bcalculat\w*|\bcompute\w*|\bconvert\w*|\bhow (?:is|are) [^?.!]{0,40}(?:measured|calculated|computed|found|worked out|determined)\b"
                      r"|\b(?:explain|describe)\b[^?.!]{0,40}\b(?:in detail|in depth|concept|principle|physics|maths?|working)\b|\bin (?:detail|depth)\b"
                      r"|\b(?:how|what)\b[^?.!]{0,50}\b(?:read|get|find|measure|display|show|work out)\b[^?.!]{0,40}\bin (?:centi\w*|cm|met(?:er|re)s?|mm|inch\w*|celsius|fahrenheit|\u00b0c|kelvin|ppm|percent|%|lit(?:er|re)s?|ml|volts?|amps?|kg|grams?|pascals?|hpa|lux|db)\b"
-                     r"|\b(?:which|what) units?\b|\bunits? (?:of|for|is|are)\b", re.I)
+                     r"|\b(?:which|what) units?\b|\bunits? (?:of|for|is|are)\b"
+                     r"|\bhow (?:does|do|can) (?:it|they|this|that|the [\w -]{1,30}?) (?:measure|calculate|work out|compute)\b", re.I)
+# "how do I write / run / save code on this platform": the editor's steps are not documented, so they are never invented
+_EDITOR_HOWTO = re.compile(r"\bhow (?:do|can|should|would) (?:i|we|you)\b[^?.!]{0,30}\b(?:write|make|create|start|run|execute|upload|flash|save|share|open|test|debug)\b"
+                           r"[^?.!]{0,30}\b(?:code|coding|program\w*|projects?|blocks?|editor|sketch)\b|\bhow (?:do|can) (?:i|we) (?:code|program)\b", re.I)
+# a block named in an answer: **Name** block, "Name" block, the Name block
+_BLOCK_REF = re.compile(r"(?:\*\*([^*\n]{2,60})\*\*|[\u201c\"]([^\u201d\"\n]{2,60})[\u201d\"])\s*(?:\([^)\n]{0,40}\)\s*)?blocks?\b"
+                        r"|\b(?i:the|a|an)\s+([A-Z][\w\-]*(?:\s+[A-Z0-9\[][\w\-\]]*){0,5})\s+blocks?\b"
+                        r"|\*\*([^*\n]{2,60}?)\s+blocks?\*\*"                                                        # **Water Pump block**
+                        r"|blocks?\s*\((?:e\.g\.,?|for example,?|like|such as)\s*[\u201c\"]([^\u201d\"\n]{2,60})[\u201d\"]")
+_BLOCK_ARROW = re.compile(r"blocks?\s*(?:\u2192|->|:)\s*\*\*([^*\n]{2,60})\*\*")   # DHT11 block -> **Read Temperature** (checked on its own: matches overlap)   # block (e.g., "Read Temperature")
 _REWRITE_Q = re.compile(r"\bsimplif\w*|\bsimpler\b|\bsimply\b|\bsimple (?:words|terms|way|language|english)\b|\beasier\b|\beasy to understand\b|\bshorter\b|\bshorten\b|\bbrief(?:ly)?\b|\bsummari[sz]e\b|\btl;?dr\b|\beli5\b"
-                         r"|\brephrase\b|\breword\b|\belaborate\b|\bexpand\b|\bmore (?:detail|details|about (?:it|that|this))\b|\bin (?:more )?detail\b|\b(?:give|show) (?:me )?(?:an? )?(?:another )?(?:example|analogy)\b|\bfor example\b"
+                         r"|\brephrase\b|\breword\b|\belaborate\b|\bexpand\b|\bmore (?:detail|details|about (?:it|that|this))\b|\bin (?:more )?detail\b|\bfor example\b|\bsimpler? version\b|\b(?:easy|simple|kid|child)[- ]?friendly\b"
                          r"|\b(?:explain|say|tell me|describe)\b[^?.!]{0,12}\b(?:again|better|differently|more|once more)\b|\b(?:i )?(?:did ?n[o'\u2019]?t|don[\u2019']?t|do not|can[\u2019']?t) (?:understand|get)\b|\bconfus\w*\b"
                          r"|\bwhat do you mean\b|\bcan you repeat\b|\bonce more\b|\bsay (?:that|it) again\b", re.I)
+# the WHOLE message asks for an example of the previous answer: "example", "give one example", "another one please", "a real life example"
+# ("give an example of an I2C sensor" has its own topic, so it is not this)
+_EXAMPLE_FU = re.compile(r"^\W*(?:(?:please|pls|ok|okay|and|so|now|can you|could you|can i get|i want|i need)\W+)*(?:give|show|tell|share|send)?\s*(?:me|us)?\s*"
+                         r"(?:an?|one|another|some|more|any|1|2|two|a few|few)?\s*(?:more\s+|other\s+)?(?:simple\s+|easy\s+|real[- ]?(?:life|world)\s+|everyday\s+|daily life\s+|practical\s+)?"
+                         r"(?:examples?|analog(?:y|ies)|one)\s*(?:of (?:it|that|this|them)|for (?:it|that|this|them))?\s*(?:please|pls|plz)?\W*$", re.I)
 _YN_START = re.compile(r"^\W*(?:please |so |and |but |ok |okay )*(?:do|does|did|is|are|can|could|should|will|would|must|has|have|am)\b", re.I)
 _NEED_Q = re.compile(r"\b(?:do|does|will|would|should) (?:i|we|you|it|my \w+) (?:really |actually |also |still )?(?:need|have to use|have to|must use)\b|\bmust i\b"
                      r"|\b(?:is|are) (?:it|they|this|that|the [\w\s().-]{1,45}?|a [\w\s().-]{1,45}?)\s*(?:block )?(?:needed|necessary|required|compulsory|mandatory|optional)\b|\bis it (?:needed|necessary|required|optional)\b", re.I)
 _EXISTS_Q = re.compile(r"\bis there (?:a|an|any)\b[^?.!]{0,50}\bblocks?\b|\bare there (?:any )?blocks\b|\bdo(?:es)? (?:the |a |an )?[\w\s-]{1,40}?\s(?:have|has) (?:any |a |an )?blocks?\b", re.I)
 _IFACE_Q = re.compile(r"\b(i2c|uart|analog|digital|usb)\b", re.I)
-_CAN_CONNECT_Q = re.compile(r"\bcan i (?:connect|use|plug|wire|attach|hook)\b|\bis it possible to (?:connect|use)\b|\bdoes (?:the |a )?[\w\s().-]{1,40}? (?:work|connect) (?:with|to|on)\b", re.I)
+_CAN_CONNECT_Q = re.compile(r"\bcan i (?:connect|plug|wire|attach|hook)\b|\bis it possible to (?:connect|wire|attach)\b|\bdoes (?:the |a )?[\w\s().-]{1,40}? (?:work|connect) (?:with|to|on)\b", re.I)
 _BLOCK_Q = re.compile(r"\b(?:what|how|explain|does|do|tell|describe|purpose|used for|for)\b", re.I)
 
 _LESSON_WORDS = re.compile(r"\bled[ _]?[123]\b|\bheart ?rate\b|\bbpm\b|\bspo2\b|\boxygen\b|\bfinger\b|\boximeter\b|\blesson\b|\bprogram\b|\bthis project\b|\bour project\b", re.I)
@@ -129,6 +185,7 @@ class AppKB:
         self._weak: list[tuple[re.Pattern, str]] = []
         self._single_words: dict[str, tuple[str, str]] = {}
         self._build()
+        self.faq = FaqIndex(list(k.faq.values()))
 
     # ------------------------------------------------------------------ detection
     def _add(self, alias: str, kind: str, ident: str) -> None:
@@ -342,6 +399,15 @@ class AppKB:
         return r if r and r.kind in ("blocks", "block") else None
 
     # ---- wiring hazards: tell the student to stop / not to do it, then show the correct wiring ----------------------------
+    def _qualified(self, message: str) -> bool:
+        """A negated / qualified message. A qualifier word that is part of a block's own title ("the Not block") does not count."""
+        text = message
+        for b in self._sheet:
+            if _QUALIFIED.search(b.title):
+                plain = re.sub(r"\(.*?\)", "", b.title).strip()
+                text = re.sub(r"(?i)\b" + re.escape(plain) + r"\b(?=\s+blocks?\b)|(?<=the )" + re.escape(plain) + r"\b", " ", text)
+        return bool(_QUALIFIED.search(text))
+
     def hazard_answer(self, message: str, e: Entities) -> AppAnswer | None:
         found = detect_hazard(message)
         if not found:
@@ -491,7 +557,7 @@ class AppKB:
             return False
         if re.search(r"\b(?:connect\w*|wir(?:e|ing)|pins?|blocks?|code|gpio)\b", message, re.I):
             return False
-        return bool(_REWRITE_Q.search(message))
+        return bool(_REWRITE_Q.search(message) or (_EXAMPLE_FU.search(message) and not re.fullmatch(r"\W*(?:one|an?|any|some|more)\W*", message, re.I)))
 
     def explain_target(self, message: str, e: Entities, recent: Entities) -> str | None:
         """"How does the ultrasonic sensor measure distance?", "now explain the same concept in detail and how can I read the distance in centimetres":
@@ -501,10 +567,163 @@ class AppKB:
         if _WIRING.search(message) and not re.search(r"\bformula\b|\bcalculat\w*|\bconvert\w*|\bunits?\b|\bin detail\b|\bconcept\b|\bprinciple\b", message, re.I):
             return None   # a wiring question
         named = [x for x in e.sensors if x in self.k.sensors]
+        if not named:   # "the logic of calculate distance": a block of one sensor names that sensor
+            m = norm(message)
+            named = list(dict.fromkeys(b.sensor for b in self._sheet if b.sensor and len(norm(b.title.split(" (")[0])) >= 8
+                                       and norm(b.title.split(" (")[0]) in m))
         if not named and re.search(r"\b(?:same|that|it|this|those|concept|sensor)\b", message, re.I):
             named = [x for x in recent.sensors if x in self.k.sensors]
         named = [x for x in named if self.k.sensors[x].working or self.k.sensors[x].description]
         return named[0] if named else None
+
+    def names_sheet_block(self, message: str) -> bool:
+        """The message names a block of the palette ("what does the Repeat n times block do")."""
+        m = norm(message)
+        return any(len(t) >= 6 and t in m for t in (norm(b.title.split(" (")[0]) for b in self._sheet))
+
+    def bare_word_sensor(self, message: str) -> str | None:
+        """"alcohol", "the ultrasonic?": one distinctive word of exactly one sensor's name, and nothing else (30 Nov: "alcohol" went to the
+        router, which merged it with the previous questions)."""
+        t = re.sub(r"\b(?:the|a|an|and|so|ok|okay|please)\b", " ", norm(message)).strip()   # not "what about X": that is a follow-up
+        if not t or " " in t or len(t) < 3:
+            return None
+        hits = {sid for sid, s in self.k.sensors.items() if s.kit_connections and norm(s.name).split()[:1] == [t]}
+        return next(iter(hits)) if len(hits) == 1 else None
+
+    def is_bare_name(self, message: str, e: Entities) -> bool:
+        """"Alcohol sensor", "the ultrasonic sensor?": only a sensor name, no question about it."""
+        if not e.sensors or len(message.split()) > 5:
+            return False
+        t = norm(message)
+        for sid in e.sensors:
+            s = self.k.sensors[sid]
+            for a in sorted({s.name, *s.aliases, s.name.split(" (")[0], s.name.split()[0]}, key=len, reverse=True):
+                t = re.sub(rf"(?<![a-z0-9]){re.escape(norm(a))}(?![a-z0-9])", " ", t)
+        return not re.sub(r"\b(?:the|a|an|sensor|module|about|please|ok|okay|and|so)\b", " ", t).strip()
+
+    @staticmethod
+    def is_example_request(message: str) -> bool:
+        """"example", "give one example", "another one": one new example of the previous answer, not the whole answer again."""
+        return bool(_EXAMPLE_FU.search(message))
+
+    def record_wants_wiring(self, message: str, e: Entities) -> bool:
+        """Does the model need the wiring rows of the sensor record? Not for "Alcohol sensor" (a bare name) or "what is it used for /
+        give an example of its usage" (unless the question also asks about pins or wiring)."""
+        if self.is_bare_name(message, e):
+            return False
+        return bool(_WIRING.search(message) or _NEEDS_WIRING.search(message))
+
+    def faq_answer(self, message: str, e: Entities) -> AppAnswer | None:
+        """A question Grovator's own question sheets cover word for word: that sheet answer, 0 tokens."""
+        m = self.faq.match(message)
+        if m is None or self._other_sensor(m, e):
+            return None
+        return AppAnswer("faq", render_faq(m), [f"Grovator FAQ > {m.id}"])
+
+    def faq_note(self, message: str, e: Entities) -> str:
+        """The nearest sheet answers for a looser wording, as notes for the model (never one about a different sensor)."""
+        rel = [x for x in self.faq.related(message) if not self._other_sensor(x, e)]
+        if not rel:
+            return ""
+        lines = [f"- Q: {x.q}\n  A: {x.a}" + (f"\n  Blocks: {'; '.join(x.blocks)}" if x.blocks else "") for x in rel]
+        return ("GROVATOR FAQ (Grovator's own answers: use the ones that answer the question, ignore the rest, keep block names exactly as written):\n"
+                + "\n".join(lines) + "\n\n")
+
+    def _other_sensor(self, entry, e: Entities) -> bool:
+        """The student names a sensor this entry is not about ("read a flame sensor" vs the IR sensor entry)."""
+        named = set(self.detect(entry.q + " " + " ".join(entry.blocks)).sensors)
+        return bool(named and set(e.sensors) - named)
+
+    def editor_howto(self, message: str, e: Entities) -> AppAnswer | None:
+        """How to write / run / save a program: what the platform notes say, and an honest "not documented" for the steps."""
+        if not _EDITOR_HOWTO.search(message) or e.sensors or e.blocks:
+            return None
+        text = ("### Writing a program in the block editor\n\n"
+                "- The block editor is built into your course: after a lesson's slides and videos, a practice window opens where you build the program with blocks.\n"
+                "- Your programs run in the cloud.\n"
+                "- The base blocks (functions, logic, loops, math, text, variables) are the same for both kits; the sensor blocks change with your kit.\n\n"
+                "I don't have the exact steps for running, saving or sharing a program yet, so I won't guess. Follow your lesson's instructions or ask your teacher.\n\n"
+                "I can tell you which blocks a sensor needs, where a block is in the palette, or how to connect a sensor.")
+        return AppAnswer("editor_howto", text, ["Grovator platform notes"], grounded=True)
+
+    def fix_near_block_names(self, text: str, about: str = "") -> str:
+        """A block name the model got almost right is replaced by the real block-sheet title (close match only): by spelling, or by
+        words when the name has the same verb and most of its words in one block of a sensor this chat is about."""
+        titles = list(dict.fromkeys(b.title for b in self._sheet))
+        low = {t.lower(): t for t in titles}
+        verb = lambda s: {"read": "get"}.get(s.split()[0].lower(), s.split()[0].lower()) if s.split() else ""   # noqa: E731
+        for name in self.unknown_block_names(text):
+            same = [t for t in low if verb(t) == verb(name)]   # "Set X" never becomes "Get X": that is another block
+            m = difflib.get_close_matches(name.lower(), same, n=1, cutoff=0.8)
+            if m:
+                text = text.replace(name, low[m[0]])
+                continue
+            nw = set(norm(name).split()) - {"the", "a", "an", "of", "from", "to", "at", "block", "pin", "value", "sensor"}
+            named = set(self.detect(f"{about} {text}").sensors)   # blocks of the sensors this chat names, not of a look-alike sensor
+            pool = list(dict.fromkeys(b.title for b in self._sheet if b.sensor in named and verb(b.title) == verb(name)))
+            scored = sorted(((len(nw & set(norm(t).split())), t) for t in pool), reverse=True)
+            if nw and scored and scored[0][0] / len(nw) >= 0.6 and (len(scored) == 1 or scored[1][0] < scored[0][0]):
+                text = text.replace(name, scored[0][1])
+        return text
+
+    def unknown_block_names(self, text: str) -> list[str]:
+        """Block names in an answer that are not in the block sheet (nor a palette category / sensor group)."""
+        if not self._sheet:
+            return []
+        titles = [norm(b.title) for b in self._sheet]
+        with_blocks = {b.sensor for b in self._sheet if b.sensor}   # "the DHT11 block" = that sensor's blocks; a pump has none, so "Water Pump block" stays unknown
+        sensor_names = {norm(x) for sid, sn in self.k.sensors.items() if sid in with_blocks for x in (sn.name, sn.name.split(" (")[0], *sn.aliases)}
+        known = set(titles) | sensor_names | {norm(c) for c in self._cats} | {norm(x) for subs in self._cats.values() for x in subs if x} | set(self._sub_names) | set(self._cat_alias)
+        bad: list[str] = []
+        for m in [*_BLOCK_REF.finditer(text), *_BLOCK_ARROW.finditer(text)]:
+            name = next((g for g in m.groups() if g), "").strip(" .:")
+            n = re.sub(r"\s*\b(?:block|blocks)$", "", norm(name)).strip()
+            if not n or n in known:
+                continue
+            # "Calculate Distance" for "Calculate Distance (Logic)" is real; "Number -> Text" is not real just because "Number" is a block
+            if any(n in t for t in titles if len(n) >= 4) or any(t in n and len(t) >= 0.7 * len(n) for t in titles if len(t) >= 6):
+                continue
+            if name not in bad:
+                bad.append(name)
+        return bad
+
+    def block_titles_for(self, text: str, limit: int = 30) -> list[str]:
+        """Real block titles for the sensors / sensor groups a text is about (for a strict retry)."""
+        e = self.detect(text)
+        subs = self._subs_for(e, text)
+        out = [b.title for b in self._sheet if b.sub_category in subs]
+        return list(dict.fromkeys(out))[:limit]
+
+    def sensor_record_text(self, sensor_ids: list[str], kit_ids: list[str] | None = None, wiring: bool = True) -> str:
+        """The sensor record(s) as model context: what it is, its connection per kit (with the dataset's notes and warnings), the kit pin lists that
+        apply, and its blocks. Nothing here is invented: every line is a field of knowledge/sensors/*.yaml or knowledge/kits/*.yaml."""
+        out: list[str] = []
+        for sid in sensor_ids[:2]:
+            s = self.k.sensors[sid]
+            lines = [f"SENSOR RECORD: {s.name} ({self._cat(s)}, {s.interface}).", f"What it is: {s.working or s.description}"]
+            bl = [b for b in self._sheet if b.sensor == s.id]
+            if bl:   # before the wiring: when a prompt must be cut to its budget, the end (pin lists) goes first
+                lines.append("Blocks (ESP32 block editor): " + "; ".join(f"{b.title}: {b.description}" for b in bl))
+            used: set[str] = set()
+            for kc in (s.kit_connections if wiring else []):
+                if kit_ids and kc.kit not in kit_ids:
+                    continue
+                used.add(kc.kit)
+                pins = "; ".join(f"{p.pin} -> {p.connects_to}" for p in kc.pins) or "no pins listed"
+                lines.append(f"Connection to the {self._kit_short(kc.kit)}" + (f" ({kc.interface})" if kc.interface and kc.interface.lower() not in ("none", "-") else "") + f": {pins}."
+                             + (f" {kc.note}" if kc.note else "") + (f" Warning: {kc.warning}" if kc.warning else ""))
+                kit = self.k.kits.get(kc.kit)
+                rule = next((r for r in (kit.pin_rules if kit else []) if r.name == {"digital": "digital", "analog": "analog", "I2C": "i2c", "UART": "uart"}.get(kc.interface, "")), None)
+                if rule:
+                    lines.append(f"Pins of the {self._kit_short(kc.kit)} for this interface ({rule.name}): {', '.join(rule.pins)}.")
+            if not used and wiring:
+                lines.append("No connection to the asked kit is documented.")
+            out.append("\n".join(lines))
+        return "\n\n".join(out)
+
+    def example_sensors(self, n: int = 5) -> list[str]:
+        """Sensor names for a "which sensor do you mean?" question, taken from the sensor records."""
+        return [s.name.split(" (")[0] for s in self.k.sensors.values() if s.kit_connections and s.name][: max(0, n)]
 
     def explain_notes(self, sensor_id: str) -> str:
         """What is DOCUMENTED about the sensor, without pins or wiring: the model explains the formula from general physics around it."""
@@ -549,8 +768,19 @@ class AppKB:
     # ------------------------------------------------------------------ answers
     def answer(self, message: str, e: Entities, recent: Entities, hw_named: bool = False, page_only: bool = False) -> AppAnswer | None:
         """A deterministic answer, or None to fall through to retrieval / the model. A yes/no question gets its verdict FIRST ("**Yes.** ...")."""
+        if not self.apps:   # the generic knowledge base: templates only for plain questions
+            if self._qualified(message):
+                return None   # "I only asked about X", "is it important to...", "why...", "without...": the model reads it
+            if _YN_START.search(message):
+                lead = self._yes_no_lead(message, e)   # a verdict only when the FILES decide it (need-a-block, is-there-a-block, interface, connect to this kit)
+                if not lead:
+                    return None   # "can I use X for Y?", "do I have to...": the model, never a "Yes" because X is documented
+                sid = (self.detect(message).sensors or [None])[0]
+                return AppAnswer("yes_no", lead, [f"{self.k.sensors[sid].name} > Sensor details"] if sid else ["Block sheet"])
+            if not _PLAIN_LEAD.search(message) and not (self._sheet and _LOOKUP.search(message) and self.find_blocks(message, e)):
+                return None   # a statement, not a how / what / which / show question (a block name plus "locate / find / where" is a lookup)
         r = self._answer_inner(message, e, recent, hw_named, page_only)
-        if (r is None or r.kind != "not_documented") and _YN_START.search(message) and not (r is not None and r.kind in ("safety_stop", "yes_no")):
+        if self.apps and (r is None or r.kind != "not_documented") and _YN_START.search(message) and not (r is not None and r.kind in ("safety_stop", "yes_no")):
             lead = self._yes_no_lead(message, e)
             if lead:   # a yes/no question gets the verdict and at most one supporting line: not the whole detail answer
                 sid = (self.detect(message).sensors or [None])[0]
@@ -701,8 +931,10 @@ class AppKB:
             esp_only = e.kits == ["esp32_kit"]
             if sid in self._lesson_sensors() and (not e.kits or esp_only):
                 return None  # the lesson's own wiring (verified diagram) is answered by the application
+            if _VOLT_Q.search(msg) and not _TROUBLE.search(msg) and not self._uncovered(msg, _VOLT_WORDS):
+                return self._sensor_voltage(s, e.kits)
             wiring = _WIRING.search(msg)
-            if wiring and not _STEPS.search(msg) and not _CODE.search(msg):
+            if wiring and not _STEPS.search(msg) and not _CODE.search(msg) and not self._uncovered(msg, _CONNECT_WORDS | _ABOUT_WORDS | _PROGRAM_WORDS):
                 return self._sensor_guide(s, e.kits, what=bool(re.search(r"\bexplain\b|\bdescribe\b|\btell me about\b|\bwhat (?:is|are)\b|\bhow (?:does|do)\b[^?.!]{0,40}\bwork", msg, re.I)),
                                           connect=True, program=bool(re.search(r"\bblocks?\b|\bprogram\b|\bcode\b|\bsteps?\b|\bbuild\b|\bcreate\b|\bmake\b|\bproject\b|\bapplication\b", msg, re.I)))
             fact = self._sensor_fact(None, e, msg)
@@ -710,7 +942,7 @@ class AppKB:
                 return fact
             if _EXAMPLE.search(msg) or (_CODE.search(msg) and s.example_code and sid not in self._lesson_sensors() and not s.blocks):
                 return self._sensor_example(s)
-            if _ABOUT.search(msg) and not _TROUBLE.search(msg) and not _CALC_Q.search(msg):   # formula / calculation questions go to the explain mode
+            if _ABOUT.search(msg) and not _TROUBLE.search(msg) and not _CALC_Q.search(msg) and not self._uncovered(msg, _ABOUT_WORDS):   # "what is it USED FOR" is for the model   # formula / calculation questions go to the explain mode
                 return self._sensor_about(s, e.kits)
             return None
         if _PINRULE_Q.search(msg):
@@ -730,7 +962,11 @@ class AppKB:
         parts = []
         for kc in shown:
             head = f"**{self._kit_short(kc.kit)}**" + (f" ({kc.interface})" if kc.interface and kc.interface.lower() not in ("none", "-") else "")
-            pins = "\n".join(f"- **{p.pin}** \u2192 {p.connects_to}" + (f" ({p.note})" if p.note else "") for p in kc.pins) or "- no pins are given"
+            steps = self._connector_steps(s, kc)
+            if steps:
+                parts.append(head + "\n" + steps)
+                continue
+            pins = "\n".join(f"- **{p.pin}** \u2192 {self._plain_target(p.connects_to)}" + (f" ({p.note})" if p.note else "") for p in kc.pins) or "- no pins are given"
             extra = []
             hint = self._digital_hint(s, kc.kit)
             if hint:
@@ -738,7 +974,7 @@ class AppKB:
             if kc.note:
                 extra.append(f"Note: {kc.note.rstrip('.')}.")
             if kc.warning:
-                extra.append(f"Warning: {kc.warning}")
+                extra.append(f"Warning: {self._plain_warning(kc.warning)}")
             parts.append(head + "\n" + pins + ("\n\n" + "\n\n".join(extra) if extra else ""))
         missing = [x for x in ("esp32_kit", "govator_controller_pi") if x not in {kc.kit for kc in shown} and (not kit_ids or x in kit_ids)]
         if missing:
@@ -746,6 +982,72 @@ class AppKB:
         if not kit_ids and len(shown) > 1:
             parts.append("Tell me which kit you use if you want only one.")
         return "\n\n".join(parts), [f"{s.name} > Sensor details"]
+
+    @staticmethod
+    def _plain_target(t: str) -> str:
+        """The dataset's "Available digital GPIO" is a category, not a place: say where the wire goes."""
+        return "a free digital GPIO connector (its Signal pin)" if t.strip().lower() == "available digital gpio" else t
+
+    @staticmethod
+    def _plain_warning(w: str) -> str:
+        return w.replace(_SHIFT_RULE, _SHIFT_PLAIN)
+
+    def _connector_steps(self, s, kc) -> str:
+        """A row that says only "<signal> -> Available digital GPIO" (the gateway dataset): numbered steps a student can follow, from the
+        row's note (what the connector provides) and the kit's pin list. Nothing is added that the record does not say."""
+        if not kc.pins or not all(p.connects_to.lower().startswith("available ") for p in kc.pins):
+            return ""
+        note = kc.note or ""
+        rule = next((r for r in self.k.kits[kc.kit].pin_rules if r.name == "digital"), None) if kc.kit in self.k.kits else None
+        where = "a free digital GPIO connector" + (f" ({', '.join(rule.pins)})" if rule else "")
+        m = re.search(r"provides ([^.]+?)\.", note)
+        conn = [x.strip() for x in re.split(r",|\band\b", m.group(1)) if x.strip()] if m else []
+        steps = [f"Plug the sensor into {where}."]
+        steps += [f"**{p.pin}** \u2192 the connector's **Signal** pin." for p in kc.pins]
+        power = [x for x in conn if x.lower() != "signal"]
+        if power:
+            line = "Power: the connector's " + " and ".join(f"**{x}**" for x in power) + "."
+            if re.search(r"not documented|verify the module voltage", note, re.I):
+                v = next((x for x in power if re.match(r"\d", x)), "")
+                line += (" The module's working voltage is not documented, so check the voltage printed on the module first"
+                         + (f"; if it is not a {v} module, ask your teacher before switching on." if v else "."))
+            steps.append(line)
+        out = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1))
+        extra = [x for x in re.split(r"(?<=\.)\s+", note) if x and not re.search(r"provides|not documented|verify the module voltage", x, re.I)]
+        if extra:
+            out += "\n\nNote: " + " ".join(extra)
+        if kc.warning:
+            out += "\n\nWarning: " + self._plain_warning(kc.warning)
+        return out
+
+    def _sensor_voltage(self, s, kit_ids: list[str]) -> AppAnswer:
+        """"What voltage does X need": the power rows of each kit's record, labelled by kit. A voltage that is not documented is said so."""
+        name = s.name.split(" (")[0]
+        shown = [kc for kc in s.kit_connections if not kit_ids or kc.kit in kit_ids]
+        src = [f"{s.name} > Sensor details"]
+        if not shown:
+            return AppAnswer("not_documented", f"I don't have that detail yet: the {name}'s voltage is not in my files for that kit. Check the label on the module or ask your teacher.", src, grounded=True)
+        out = [f"## {name}: voltage"]
+        for kc in shown:
+            kit = f"**{self._kit_short(kc.kit)}:** "
+            pwr = [p for p in kc.pins if re.match(r"(?i)^(?:vcc|vin|v\+|vdd|power|\+?\d+(?:\.\d+)?v)$", p.pin)]
+            gnd = [p for p in kc.pins if re.match(r"(?i)^gnd$", p.pin)]
+            note = kc.note or ""
+            if pwr:
+                txt = ", ".join(f"{p.pin} \u2192 {p.connects_to}" for p in pwr + gnd) + "."
+            elif re.search(r"not documented|verify the module voltage", note, re.I):
+                m = re.search(r"provides ([^.]+?)\.", note)
+                conn = [x.strip() for x in re.split(r",|\band\b", m.group(1)) if x.strip() and x.strip().lower() != "signal"] if m else []
+                txt = ("the module's working voltage is not documented. " + (f"The connector gives {' and '.join(conn)}. " if conn else "")
+                       + "Check the voltage printed on the module before you connect it.")
+            else:
+                txt = "not documented in my files."
+            if kc.warning:
+                txt += " " + self._plain_warning(kc.warning)
+            out.append(kit + txt)
+        if not kit_ids and len(shown) > 1:
+            out.append("Tell me which kit you use if you want only one.")
+        return AppAnswer("sensor_voltage", "\n\n".join(out), src, grounded=True)
 
     def _guide_program(self, s) -> str:
         """"Typical program" section from the block sheet: Start, Use [sensor], the sensor's own blocks in order, then use the reading."""
@@ -898,6 +1200,9 @@ class AppKB:
         extra = f" (This statement appears in {len(hits)} places in the program; this is the first.)" if len(hits) > 1 else ""
         text = f"That is part of this section of the lesson program:\n{ex.code.replace(' / ', chr(10))}\n\nWhat it does: " + " ".join(ex.meaning) + extra
         return AppAnswer("statement", text, [f"applications/{a.id}/line-by-line-{i}"])
+
+    def _uncovered(self, msg: str, allowed: set[str]) -> list[str]:
+        return uncovered_words(msg, allowed, self._strong)
 
     def _sensor_fact(self, a, e: Entities, msg: str) -> AppAnswer | None:
         """Plain facts of the sensor file (I2C address, frequency, UART baud rate, variable names): read from it, not searched for."""

@@ -14,7 +14,8 @@ _WORDS = re.compile(r"[a-z0-9']+")
 # anything that makes a question personal, compound or diagnostic: never answered from a template
 _NOT_SIMPLE = re.compile(
     r"(?<![a-z\d])\d|\bgpio\s?\d|\b(?:and|or|vs|versus|compare|difference|between|but|because|if|why|when|after|before|next|then|wrong|error|not|n't|doesn|isn|"
-    r"won|cannot|broken|stuck|connected|connecting to|used|using|tried|my|mine|i have|i am|i'm|code|program|upload|run|read|reading|safe|damage)\b", re.I)
+    r"won|cannot|broken|stuck|connected|connecting to|used|using|tried|my|mine|i have|i am|i'm|code|program|upload|run|read|reading|safe|damage|"
+    r"only|important|without|never|necessary|should|didnt|dont|doesnt|isnt|cant|wont)\b", re.I)
 
 _WHAT = re.compile(r"^(?:what(?:'s| is| are)|whats|define|explain|tell me about|what does)\s+(?:an?\s+|the\s+)?(?P<x>.+?)(?:\s+do|\s+mean)?$", re.I)
 _HOW_WORKS = re.compile(r"^how (?:does|do)\s+(?:an?\s+|the\s+)?(?P<x>.+?)\s+work$", re.I)

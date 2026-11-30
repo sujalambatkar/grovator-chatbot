@@ -35,7 +35,7 @@
 - {id: gap-4, tag: not_documented, q: "How much does the MAX30102 kit cost?", must_any: ["don't have that", "not documented", "teacher"]}
 - {id: cat-1, tag: catalog, det: true, q: "How do I connect the alcohol sensor?", must_all: ["**DO** → any digital GPIO pin", "Grovator controller", "ESP32 kit", "3.3V or 5V"]}
 - {id: cat-2, tag: catalog, det: true, q: "How do I connect the ultrasonic sensor to the controller?", must_all: ["TRIG", "ECHO", "5V"], must_not: ["ESP32 kit:"]}
-- {id: cat-3, tag: catalog, det: true, q: "How do I connect the DHT11 to the ESP32 kit?", must_all: ["D0", "any digital GPIO pin", "ESP32 kit"], must_not: ["**Grovator controller**"]}
+- {id: cat-3, tag: catalog, det: true, q: "How do I connect the DHT11 to the ESP32 kit?", must_all: ["DATA", "free digital GPIO connector", "Signal", "check the voltage printed on the module", "ESP32 kit"], must_not: ["**Grovator controller**", "→ Available digital GPIO"]}
 - {id: cat-4, tag: catalog, det: true, q: "What is a hall effect sensor?", must_any: ["magnetic field"]}
 - {id: cat-5, tag: catalog, det: true, q: "How does the soil moisture sensor work?", must_any: ["wet"]}
 - {id: cat-6, tag: catalog, det: true, q: "Which sensors use I2C?", must_all: ["Accelerometer", "LCD Display", "Thermal Sensor"]}
@@ -54,7 +54,7 @@
 - {id: cat-19, tag: catalog, det: true, q: "How do I connect the RTC?", must_any: ["no pins are given", "No connection is given"]}
 - {id: cat-20, tag: catalog, det: true, q: "How do I connect the vibration sensor?", must_all: ["AI1", "GPIO32"]}
 - {id: cat-21, tag: catalog, det: true, q: "How do I connect the NPK sensor?", must_all: ["**RX** → RX", "**TX** → TX"]}
-- {id: cat-22, tag: catalog, det: true, q: "How do I connect the buzzer to the ESP32 kit?", must_all: ["D0", "any digital GPIO pin"]}
+- {id: cat-22, tag: catalog, det: true, q: "How do I connect the buzzer to the ESP32 kit?", must_all: ["Signal", "free digital GPIO connector", "level shifting"], must_not: ["→ Available digital GPIO"]}
 - {id: esp-1, tag: esp_list, det: true, q: "How do I connect the BME280?", must_all: ["SDA", "SCL", "ESP32 kit"], must_not: ["**Grovator controller**"]}
 - {id: esp-2, tag: esp_list, det: true, q: "How do I connect the wind speed sensor?", must_all: ["GPIO32", "GPIO36"]}
 - {id: esp-3, tag: esp_list, det: true, q: "How do I connect the current sensor?", must_all: ["Analog GPIO32, GPIO36"]}

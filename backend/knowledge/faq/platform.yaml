@@ -1,0 +1,603 @@
+# Student questions about the Grovator platform, with answers from Grovator's own sheet (grovator_platform_questions.pdf).
+# status: basic_note = general description; needs_content = the exact steps/screens are still to be confirmed by Grovator.
+# Edit an answer here, no code change. `also:` adds other wordings of the same question.
+title: Grovator platform questions
+source: grovator_platform_questions.pdf
+entries:
+  # ---------------------------------------------------------------- about
+  - id: about-1
+    tag: about
+    status: basic_note
+    q: "What is Grovator?"
+    a: "Grovator is an interactive learning and IoT platform by Grok Learning that helps students learn programming, IoT, electronics and industrial automation through practical activities."
+  - id: about-2
+    tag: about
+    status: basic_note
+    q: "tell me about Grovator"
+    a: "Grovator is a learning platform designed to make technology education practical and interactive. Students can learn programming, work with sensors, build IoT projects and explore automation concepts."
+  - id: about-3
+    tag: about
+    status: basic_note
+    q: "what is this platform used for"
+    a: "Grovator is used to learn coding, electronics, IoT and automation. Students can create programs using visual blocks and explore practical applications through simulations and compatible hardware."
+  - id: about-4
+    tag: about
+    status: basic_note
+    q: "who is Grovator made for"
+    a: "Grovator is designed for students, beginners, schools, ITI students and learners interested in electronics, programming, IoT and industrial automation."
+  - id: about-5
+    tag: about
+    status: basic_note
+    q: "what can i learn on Grovator"
+    a: "On Grovator, you can learn programming, block-based coding, Python, electronics, sensors, IoT, automation and practical project development."
+  - id: about-6
+    tag: about
+    status: basic_note
+    q: "how does Grovator work"
+    a: "Grovator combines structured learning, visual programming and practical experimentation. Students can create programs using blocks and work with supported hardware and simulation environments."
+  - id: about-7
+    tag: about
+    status: needs_content
+    q: "what makes Grovator different from other coding websites"
+    a: "Grovator brings together visual programming, Python coding, IoT hardware integration and industrial automation simulation in a practical learning environment."
+  - id: about-8
+    tag: about
+    status: needs_content
+    q: "who made Grovator"
+    a: "Grovator is developed by Grok Learning."
+  - id: about-9
+    tag: about
+    status: basic_note
+    q: "what is IoT learning on Grovator"
+    a: "IoT learning on Grovator involves understanding how sensors, controllers and connected devices work together. Students can collect sensor data, process information and control devices through programming."
+  - id: about-10
+    tag: about
+    status: needs_content
+    q: "what kind of projects can i build on Grovator"
+    a: "You can explore projects such as smart home automation, smart irrigation, weather monitoring, sensor-based systems, IoT monitoring and industrial automation. Availability depends on the courses and hardware provided."
+  - id: about-11
+    tag: about
+    status: needs_content
+    q: "do i need to know coding before using Grovator"
+    a: "No prior coding knowledge is required to begin with visual block-based programming. Beginners can learn programming concepts by connecting blocks and gradually progress towards Python."
+  - id: about-12
+    tag: about
+    status: needs_content
+    q: "which class students can use Grovator"
+    a: "Grovator is intended for school students, beginners, ITI students and learners interested in technology, electronics, IoT and automation. The exact eligible classes or age groups depend on the course."
+
+  # ---------------------------------------------------------------- getting started
+  - id: getting_started-1
+    tag: getting_started
+    status: needs_content
+    q: "how do i start using Grovator"
+    a: "Open Grovator using the website link provided by your school or instructor. Sign in with your credentials, explore the available courses and begin with an introductory lesson."
+  - id: getting_started-2
+    tag: getting_started
+    status: needs_content
+    q: "i am new here, what should i do first"
+    a: "If you are new to Grovator, start with the introductory learning content. Learn basic programming concepts, explore the block editor and then try simple electronics or IoT activities."
+  - id: getting_started-3
+    tag: getting_started
+    status: needs_content
+    q: "how do i open my first lesson"
+    a: "Sign in to Grovator, open your available courses or learning dashboard, select a course and open its introductory lesson."
+  - id: getting_started-4
+    tag: getting_started
+    status: needs_content
+    q: "is there a tutorial for beginners"
+    a: "Start with the introductory lessons and block-based programming activities. Ask your teacher or platform administrator for any official beginner tutorial resources."
+  - id: getting_started-5
+    tag: getting_started
+    status: needs_content
+    q: "what do i need before i start"
+    a: "You need a compatible computer or device, internet access to use the online platform, and your Grovator login credentials. A compatible IoT kit may be needed for practical hardware activities."
+  - id: getting_started-6
+    tag: getting_started
+    status: needs_content
+    q: "how do i choose a course"
+    a: "Choose a course based on your interests, learning level and goals. Beginners can start with basic programming and electronics before moving to IoT and automation."
+  - id: getting_started-7
+    tag: getting_started
+    status: needs_content
+    q: "where is the home page or dashboard"
+    a: "After signing in, the home page or dashboard is the main area for accessing available learning content and platform features."
+  - id: getting_started-8
+    tag: getting_started
+    status: needs_content
+    q: "can you guide me around the platform"
+    a: "Start by exploring your dashboard and available courses. Open a lesson, follow its learning content and try the practical activities. You can also explore the block editor."
+  - id: getting_started-9
+    tag: getting_started
+    status: needs_content
+    q: "what should i learn first on Grovator"
+    a: "Beginners should start with basic programming concepts and the block editor. Then explore sensors, electronics and IoT projects using compatible hardware or simulations."
+  - id: getting_started-10
+    tag: getting_started
+    status: needs_content
+    q: "how long does it take to finish the first project"
+    a: "The time depends on the project's complexity and your experience. A simple block-based activity may take less time than a project involving multiple sensors and hardware connections."
+
+  # ---------------------------------------------------------------- account
+  - id: account-1
+    tag: account
+    status: needs_content
+    q: "how do i log in to Grovator"
+    a: "Open the Grovator website using the link provided by your school or instructor. Enter your registered username and password."
+  - id: account-2
+    tag: account
+    status: needs_content
+    q: "how do i create a Grovator account"
+    a: "Follow the registration process provided by Grok Learning or your institution. If student accounts are managed by your school, contact your teacher or administrator for credentials."
+  - id: account-3
+    tag: account
+    status: needs_content
+    q: "i forgot my password, what should i do"
+    a: "Use the password recovery option on the login page if available. Otherwise, contact your teacher or platform administrator for assistance."
+  - id: account-4
+    tag: account
+    status: needs_content
+    q: "how do i change my password"
+    a: "If password editing is enabled, use your account settings to update your password. Otherwise, contact your teacher or administrator."
+  - id: account-5
+    tag: account
+    status: needs_content
+    q: "my login is not working"
+    a: "Check that your username and password are correct and that your internet connection is working. If the issue continues, contact your teacher or Grovator support team."
+  - id: account-6
+    tag: account
+    status: needs_content
+    q: "how do i log out"
+    a: "Use the logout option in your account or profile menu to sign out securely."
+  - id: account-7
+    tag: account
+    status: needs_content
+    q: "where can i see my profile"
+    a: "Your profile information may be available through the account section. Open your account menu to view your personal details."
+  - id: account-8
+    tag: account
+    status: needs_content
+    q: "how do i change my name on my account"
+    a: "Contact your teacher or platform administrator."
+  - id: account-9
+    tag: account
+    status: needs_content
+    q: "can two students use the same account"
+    a: "An account can be used on only one device: the platform does not allow the same login on several devices."
+  - id: account-10
+    tag: account
+    status: needs_content
+    q: "do i get my login from my school"
+    a: "Your school or institution may provide student login credentials. Check with your teacher or administrator if you have not received them."
+
+  # ---------------------------------------------------------------- courses
+  - id: courses-1
+    tag: courses
+    status: needs_content
+    q: "where can i find my courses"
+    a: "After signing in, explore the dashboard or learning section to find your assigned courses and available learning content."
+  - id: courses-2
+    tag: courses
+    status: needs_content
+    q: "which courses are available on Grovator"
+    a: "Grovator is designed for learning programming, electronics, IoT and industrial automation. The exact list of currently published courses depends on the platform's course catalogue."
+  - id: courses-3
+    tag: courses
+    status: needs_content
+    q: "how do i go to the next lesson"
+    a: "Open your current lesson and use the available navigation controls to continue to the next lesson. Complete any required activities before proceeding."
+  - id: courses-4
+    tag: courses
+    status: needs_content
+    q: "can i repeat a lesson"
+    a: "You can revisit a lesson to revise concepts and practise activities."
+  - id: courses-5
+    tag: courses
+    status: needs_content
+    q: "how do i go back to an earlier lesson"
+    a: "Navigate to the course content and select the earlier lesson you want to revisit, if it is available."
+  - id: courses-6
+    tag: courses
+    status: needs_content
+    q: "why is a lesson locked"
+    a: "A lesson may be locked because it has not been unlocked by the course sequence, teacher or administrator. Complete required previous activities or contact your instructor."
+  - id: courses-7
+    tag: courses
+    status: needs_content
+    q: "how do i mark a lesson as complete"
+    a: "Follow the lesson instructions and complete the required activities. The exact completion process depends on the course configuration."
+  - id: courses-8
+    tag: courses
+    status: needs_content
+    q: "where are the course slides"
+    a: "Course slides and learning materials may be provided within the respective lessons. Open your course and check its learning resources."
+  - id: courses-9
+    tag: courses
+    status: needs_content
+    q: "how do i watch the lesson videos"
+    a: "Open the relevant lesson and select the available video learning material."
+  - id: courses-10
+    tag: courses
+    status: needs_content
+    q: "the lesson video is not playing"
+    a: "Check your internet connection, refresh the page and try playing the video again. If the issue continues, try an updated browser or contact support."
+  - id: courses-11
+    tag: courses
+    status: needs_content
+    q: "can i download the slides"
+    a: "No, you cannot download the slides."
+  - id: courses-12
+    tag: courses
+    status: needs_content
+    q: "can i skip a lesson"
+    a: "Follow the course instructions and check with your teacher if you need to skip a lesson."
+  - id: courses-13
+    tag: courses
+    status: needs_content
+    q: "where do i continue from where i stopped"
+    a: "Open your course dashboard and check your lesson completion or learning progress to identify where you last stopped."
+
+  # ---------------------------------------------------------------- block editor
+  - id: block_editor-1
+    tag: block_editor
+    status: basic_note
+    q: "how do i write code on this platform"
+    a: "Grovator supports visual block-based programming. You can create programs by selecting and connecting programming blocks instead of writing every line of code manually."
+  - id: block_editor-2
+    tag: block_editor
+    status: basic_note
+    q: "where is the block editor"
+    a: "The block editor is the visual programming environment in Grovator where students create programs using different categories of blocks."
+  - id: block_editor-3
+    tag: block_editor
+    status: needs_content
+    q: "how do i open the block editor"
+    a: "Open the relevant Block IDE page in Grovator and select the block programming environment, if available."
+  - id: block_editor-4
+    tag: block_editor
+    status: needs_content
+    q: "how do i add a block to my program"
+    a: "Select the required block from the available categories and add it to the workspace. Configure its values according to your program requirements."
+  - id: block_editor-5
+    tag: block_editor
+    status: needs_content
+    q: "how do i connect two blocks together"
+    a: "Connect two blocks using their compatible connection points. Ensure that the blocks are arranged in the correct sequence."
+  - id: block_editor-6
+    tag: block_editor
+    status: needs_content
+    q: "how do i delete a block"
+    a: "Select the block you want to remove and use the available delete option or remove it from the workspace."
+  - id: block_editor-7
+    tag: block_editor
+    status: needs_content
+    q: "how do i undo a mistake in the editor"
+    a: "If an Undo option is available in the editor, use it to reverse your last action. Otherwise, manually correct the affected blocks."
+  - id: block_editor-8
+    tag: block_editor
+    status: needs_content
+    q: "how do i duplicate a block"
+    a: "Select the block and use the duplicate or copy option if available in the editor."
+  - id: block_editor-9
+    tag: block_editor
+    status: needs_content
+    q: "where can i find the block categories"
+    a: "Block categories organize programming functions into groups such as logic, loops, variables, input/output and sensor operations. Explore the category panel in the block editor."
+  - id: block_editor-10
+    tag: block_editor
+    status: basic_note
+    q: "what is the difference between the base blocks and the sensor blocks"
+    a: "Base blocks are used for general programming operations such as logic, conditions, loops and variables. Sensor blocks are designed for interacting with supported sensors and reading their values."
+  - id: block_editor-11
+    tag: block_editor
+    status: needs_content
+    q: "can i see the python code for my blocks"
+    a: "Grovator's programming environment is designed to support visual block programming and Python-based programming. The availability of generated Python code and the exact viewing procedure depend on the editor version."
+  - id: block_editor-12
+    tag: block_editor
+    status: needs_content
+    q: "can i type code instead of using blocks"
+    a: "Grovator's programming workflow includes block-based coding and Python programming. If the Python editor is enabled for your project, you can use it to write code directly."
+  - id: block_editor-13
+    tag: block_editor
+    status: needs_content
+    q: "how do i clear the whole workspace"
+    a: "Use the available clear or delete workspace option if provided by the editor. Check your project before clearing the workspace because this action may remove your current program."
+  - id: block_editor-14
+    tag: block_editor
+    status: basic_note
+    q: "are the blocks same for the ESP32 kit and the Grovator controller"
+    a: "The ESP32 kit and Grovator Controller are different hardware platforms. Their supported pins, interfaces, sensors and available programming blocks may differ depending on the hardware configuration."
+  - id: block_editor-15
+    tag: block_editor
+    status: needs_content
+    q: "i cannot find a block, where should i look"
+    a: "Check the available block categories and search for the required sensor or programming function. Make sure you have selected the correct hardware platform and programming environment."
+
+  # ---------------------------------------------------------------- running programs
+  - id: running_programs-1
+    tag: running_programs
+    status: needs_content
+    q: "how do i run my program"
+    a: "Create your code in the Grovator programming environment and use the available Run or execution option. Select the appropriate simulation or hardware execution mode."
+  - id: running_programs-2
+    tag: running_programs
+    status: needs_content
+    q: "how do i stop a running program"
+    a: "Use the available Stop option in the programming environment to stop an executing program."
+  - id: running_programs-3
+    tag: running_programs
+    status: basic_note
+    q: "where does my program run"
+    a: "Programs can be designed in Grovator and executed in a supported simulation or hardware environment, depending on the selected project and execution mode."
+  - id: running_programs-4
+    tag: running_programs
+    status: basic_note
+    q: "what does it mean that my program runs in the cloud"
+    a: "Cloud execution means that a program is processed using cloud-based computing resources instead of relying entirely on the student's local computer. The exact execution architecture depends on the Grovator configuration."
+  - id: running_programs-5
+    tag: running_programs
+    status: needs_content
+    q: "do i need internet to run my program"
+    a: "An internet connection is generally required to access the online Grovator platform and cloud-based services. Hardware execution requirements may vary depending on the program and connection method."
+  - id: running_programs-6
+    tag: running_programs
+    status: needs_content
+    q: "where can i see the output of my program"
+    a: "Program output and sensor readings are displayed in the available output, monitoring or simulation area, depending on the project and execution environment."
+  - id: running_programs-7
+    tag: running_programs
+    status: needs_content
+    q: "why is my program not running"
+    a: "Check your code, block connections, selected hardware, internet connection and device connectivity. Review any error messages and try running it again."
+  - id: running_programs-8
+    tag: running_programs
+    status: needs_content
+    q: "how do i know if my program ran successfully"
+    a: "Check the execution status and output area. For hardware projects, verify that the connected sensors or actuators respond as expected."
+  - id: running_programs-9
+    tag: running_programs
+    status: needs_content
+    q: "where are error messages shown"
+    a: "Error messages may appear in the available error or output panel in the programming environment. Check the displayed message to identify the issue."
+  - id: running_programs-10
+    tag: running_programs
+    status: needs_content
+    q: "how do i send my program to my kit"
+    a: "Grovator supports programming workflows for compatible hardware such as ESP32-based kits and the Grovator Controller. Select the appropriate device and follow the upload or execution procedure provided for your hardware."
+  - id: running_programs-11
+    tag: running_programs
+    status: needs_content
+    q: "do i need to install any software to run programs"
+    a: "Grovator is accessed through a web-based learning environment. Additional software requirements may depend on the selected hardware, connection method and programming activity."
+  - id: running_programs-12
+    tag: running_programs
+    status: needs_content
+    q: "can i test my program without a kit"
+    a: "Supported simulation projects can be explored without connecting physical hardware. Real sensor readings and physical actuator control require compatible hardware."
+
+  # ---------------------------------------------------------------- saving and sharing
+  - id: saving_sharing-1
+    tag: saving_sharing
+    status: needs_content
+    q: "how do i save my project"
+    a: "Create your program in the Grovator programming environment and use the available Save option to store your project. Check for a save confirmation if provided."
+  - id: saving_sharing-2
+    tag: saving_sharing
+    status: needs_content
+    q: "where are my saved projects"
+    a: "Saved projects may be accessed through the project management or workspace section, depending on the platform configuration."
+  - id: saving_sharing-3
+    tag: saving_sharing
+    status: needs_content
+    q: "does Grovator save my work automatically"
+    a: "Automatic saving depends on the project editor and platform settings. Use the available Save option whenever you make important changes."
+  - id: saving_sharing-4
+    tag: saving_sharing
+    status: needs_content
+    q: "how do i open an old project"
+    a: "Open the saved projects or project workspace section and select the project you want to continue working on."
+  - id: saving_sharing-5
+    tag: saving_sharing
+    status: needs_content
+    q: "how do i rename my project"
+    a: "Open the project management options and use Rename if available. Enter the new project name and save the changes."
+  - id: saving_sharing-6
+    tag: saving_sharing
+    status: needs_content
+    q: "how do i delete a project"
+    a: "Select the project and use the available Delete option if enabled. Confirm carefully because deleting a project may permanently remove it."
+  - id: saving_sharing-7
+    tag: saving_sharing
+    status: needs_content
+    q: "can i share my project with a friend"
+    a: "Project sharing availability depends on the platform's sharing features and account permissions. Check with your teacher or administrator for the supported process."
+  - id: saving_sharing-8
+    tag: saving_sharing
+    status: needs_content
+    q: "how do i download my project"
+    a: "Project download availability depends on the platform's export features. Check the project options for an available download or export option."
+  - id: saving_sharing-9
+    tag: saving_sharing
+    status: needs_content
+    q: "i lost my work, can i get it back"
+    a: "Check your saved projects and recent project history first. If the work is not available, contact your teacher or Grovator support team to check whether recovery is possible."
+  - id: saving_sharing-10
+    tag: saving_sharing
+    status: needs_content
+    q: "can i make a copy of a project"
+    a: "If a duplicate or copy option is available, use it to create a separate copy of your project without modifying the original."
+
+  # ---------------------------------------------------------------- assignments and progress
+  - id: assignments_progress-1
+    tag: assignments_progress
+    status: needs_content
+    q: "where can i see my assignments"
+    a: "Assignments are generally provided through the course or learning section. Check your dashboard or course activities for assigned work."
+  - id: assignments_progress-2
+    tag: assignments_progress
+    status: needs_content
+    q: "how do i submit my project to my teacher"
+    a: "Complete your project according to the assignment instructions and follow the submission process provided by your teacher or platform."
+  - id: assignments_progress-3
+    tag: assignments_progress
+    status: needs_content
+    q: "can i change my work after submitting it"
+    a: "Whether you can edit submitted work depends on the assignment settings. Contact your teacher if you need to make corrections after submission."
+  - id: assignments_progress-4
+    tag: assignments_progress
+    status: needs_content
+    q: "how do i know my assignment was submitted"
+    a: "Check for a submission confirmation or status indicator in the assignment section. If you are unsure, confirm with your teacher."
+  - id: assignments_progress-5
+    tag: assignments_progress
+    status: needs_content
+    q: "when is my assignment due"
+    a: "Assignment deadlines are decided by your teacher or institution. Check the assignment instructions or contact your teacher for the due date."
+  - id: assignments_progress-6
+    tag: assignments_progress
+    status: needs_content
+    q: "where can i check my progress"
+    a: "Your learning progress may be available through the course dashboard or progress section, depending on the platform configuration."
+  - id: assignments_progress-7
+    tag: assignments_progress
+    status: needs_content
+    q: "where can i see my marks"
+    a: "Marks and assessment results depend on the course and evaluation settings. Check your assignment or course section for available results."
+  - id: assignments_progress-8
+    tag: assignments_progress
+    status: needs_content
+    q: "how do i get my report"
+    a: "Reports and performance summaries depend on the reporting features enabled by your institution. Contact your teacher for report availability."
+  - id: assignments_progress-9
+    tag: assignments_progress
+    status: needs_content
+    q: "do i get a certificate after finishing a course"
+    a: "Certificate availability depends on the course and institution's certification policy. Check the course details or ask your teacher."
+  - id: assignments_progress-10
+    tag: assignments_progress
+    status: needs_content
+    q: "what are the home assignments in a lesson"
+    a: "Home assignments are additional practice activities provided as part of a lesson. They help students revise concepts and apply what they have learned."
+
+  # ---------------------------------------------------------------- kits and setup
+  - id: kits_setup-1
+    tag: kits_setup
+    status: basic_note
+    q: "which kits work with Grovator"
+    also: ["what are kits", "what kits are there", "which kits are there", "what kits does grovator have", "what is a kit"]
+    a: "Grovator is designed to work with supported IoT hardware platforms, including ESP32-based kits (the Grovator ESP32 IoT Gateway) and Raspberry Pi based kits (the Grovator controller)."
+  - id: kits_setup-2
+    tag: kits_setup
+    status: needs_content
+    q: "what is the Grovator ESP32 IoT Gateway"
+    a: "The Grovator ESP32 IoT Gateway is an ESP32-based hardware platform used for IoT learning and applications. It can interface with supported sensors and actuators and help students develop connected projects."
+  - id: kits_setup-3
+    tag: kits_setup
+    status: needs_content
+    q: "what is the Grovator controller"
+    a: "The Grovator Controller is a dedicated hardware controller designed for practical programming, IoT and automation learning. Its exact hardware specifications and supported interfaces depend on the controller version."
+  - id: kits_setup-4
+    tag: kits_setup
+    status: basic_note
+    q: "what is the difference between the ESP32 kit and the Grovator controller"
+    a: "The ESP32 kit is based on the ESP32 microcontroller platform, while the Grovator Controller is a dedicated controller designed for the Grovator learning environment. Their hardware interfaces and supported programming features may differ."
+  - id: kits_setup-5
+    tag: kits_setup
+    status: needs_content
+    q: "how do i know which kit i have"
+    a: "Check the model name or identification label on your hardware kit. You can also compare its board layout and connectors with the hardware information provided by your instructor."
+  - id: kits_setup-6
+    tag: kits_setup
+    status: needs_content
+    q: "how do i connect my kit to the platform"
+    a: "Connect your compatible kit to the required power supply and network. Open the relevant Grovator project and follow the device connection procedure provided for your hardware."
+  - id: kits_setup-7
+    tag: kits_setup
+    status: needs_content
+    q: "my kit is not showing on Grovator"
+    a: "Check the kit's power supply, Wi-Fi connection, network settings and device compatibility. Restart the device and refresh Grovator. If it is still not detected, contact technical support."
+  - id: kits_setup-8
+    tag: kits_setup
+    status: needs_content
+    q: "what comes inside the Grovator kit"
+    a: "The Grovator kit contains hardware components such as a controller, supported sensors, actuators and connection accessories. The exact contents depend on the kit variant and supplied configuration."
+  - id: kits_setup-9
+    tag: kits_setup
+    status: needs_content
+    q: "can i use Grovator without a kit"
+    a: "Supported simulation projects can be explored without a physical kit. Real sensor readings and physical actuator control require compatible hardware."
+  - id: kits_setup-10
+    tag: kits_setup
+    status: basic_note
+    q: "how many sensors and actuators does Grovator support"
+    a: "Grovator supports different sensors and actuators through compatible hardware and programming blocks. The exact number and list of supported components depend on the hardware configuration."
+
+  # ---------------------------------------------------------------- devices and access
+  - id: devices_access-1
+    tag: devices_access
+    status: needs_content
+    q: "which browser should i use for Grovator"
+    a: "Use a modern, updated web browser such as Google Chrome to access Grovator. Keep your browser updated for better compatibility."
+  - id: devices_access-2
+    tag: devices_access
+    status: needs_content
+    q: "can i use Grovator on my mobile phone"
+    a: "Grovator can be accessed through a web browser on compatible mobile devices. The availability and usability of programming and simulation features may vary with screen size."
+  - id: devices_access-3
+    tag: devices_access
+    status: needs_content
+    q: "does Grovator work on a tablet"
+    a: "Grovator may be accessible through a tablet's web browser. Some programming and simulation features may work better on a desktop or laptop."
+  - id: devices_access-4
+    tag: devices_access
+    status: needs_content
+    q: "is there a Grovator app"
+    a: "Grovator is a web-based learning platform. A separate mobile application should not be assumed unless one is officially provided."
+  - id: devices_access-5
+    tag: devices_access
+    status: needs_content
+    q: "can i use Grovator at home"
+    a: "You can access Grovator from home using an internet connection and your authorized login credentials. Hardware activities may also require access to a compatible kit."
+  - id: devices_access-6
+    tag: devices_access
+    status: needs_content
+    q: "does Grovator work offline"
+    a: "Online platform access and cloud-based features require internet connectivity. Offline availability depends on the specific learning activity and hardware execution mode."
+  - id: devices_access-7
+    tag: devices_access
+    status: needs_content
+    q: "the website is not loading"
+    a: "Check your internet connection and refresh the page. If the website still does not load, try an updated browser or contact Grovator support."
+  - id: devices_access-8
+    tag: devices_access
+    status: needs_content
+    q: "the page is stuck, what should i do"
+    a: "Refresh the page and check your internet connection. If the issue continues, reopen Grovator in an updated browser and contact support if necessary."
+
+  # ---------------------------------------------------------------- help and support
+  - id: help_support-1
+    tag: help_support
+    status: needs_content
+    q: "how do i ask for help on Grovator"
+    a: "You can ask me questions about Grovator, programming, block editor operations, Python, electronics, IoT sensors, hardware connections, simulations and automation projects."
+  - id: help_support-2
+    tag: help_support
+    status: needs_content
+    q: "how can i contact Grovator support"
+    a: "For technical support, contact your teacher, institution administrator or the official Grok Learning support team through the contact channel provided by your institution."
+  - id: help_support-3
+    tag: help_support
+    status: needs_content
+    q: "how do i report a problem on the platform"
+    a: "Share the issue details and relevant screenshots with your teacher or Grovator support team so they can investigate and assist."
+  - id: help_support-4
+    tag: help_support
+    status: needs_content
+    q: "what can you help me with"
+    a: "I can help explain Grovator, programming blocks, Python, IoT concepts, sensors, actuators, hardware connections, simulations and automation projects. I can also help troubleshoot common programming and hardware issues."
+  - id: help_support-5
+    tag: help_support
+    status: needs_content
+    q: "can my teacher see my chat with you"
+    a: "Whether teachers can see chatbot conversations depends on the platform's account, privacy and monitoring configuration. Refer to your institution's privacy policy for confirmation."

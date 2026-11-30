@@ -4,7 +4,9 @@ import pytest
 from app.core.auth import Role
 from app.guardrails.input import check_input
 from app.guardrails.safety import safety_warnings
-from tests.test_generic_kb import ask, retriever  # noqa: F401  (fixture)
+from tests.conftest import FakeLLM
+from tests.test_appkb import build, turn
+from tests.test_generic_kb import GENERIC, ask, retriever  # noqa: F401  (fixture)
 
 
 def ids(ws):
@@ -50,11 +52,19 @@ def test_normal_low_voltage_questions_are_not_blocked(q):
 
 
 @pytest.mark.asyncio
-async def test_warnings_travel_with_the_answer(retriever):  # noqa: F811
-    d, llm = await ask(retriever, "How do I connect the servo motor?")
+async def test_warnings_travel_with_the_answer_when_switched_on(retriever):  # noqa: F811
+    llm = FakeLLM("Fake model answer.")
+    d = await turn(build(retriever, llm, **GENERIC, show_safety_warnings=True), "How do I connect the servo motor?", "gen-kb-w")
     assert not llm.calls
     got = ids(d["warnings"])
     assert "moving_parts" in got and len(got) <= 2
+
+
+@pytest.mark.asyncio
+async def test_no_reminder_lines_by_default(retriever):  # noqa: F811
+    """The reminder boxes were removed on request: by default no answer carries warnings (hazard stops and refusals are answers, not warnings)."""
+    d, _ = await ask(retriever, "How do I connect the servo motor?")
+    assert d["warnings"] == []
 
 
 @pytest.mark.asyncio

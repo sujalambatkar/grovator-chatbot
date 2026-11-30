@@ -154,8 +154,7 @@ try {
     const panel = d.page.getByTestId("chat-panel");
     const rows = await bot(d.page).last().innerText();   // the sensor guide lists the pins as bullets, one block per kit
     assert.match(rows, /GPIO21/); assert.match(rows, /any SDA pin/); assert.doesNotMatch(rows, /\bRX\b|\bTX\b/);
-    assert.match(rows, /Switch the kit off and unplug it/);       // safety reminder (config/safety.yaml)
-    assert.equal(await panel.getByTestId("safety-warnings").last().isVisible(), true);
+    assert.equal(await panel.getByTestId("safety-warnings").count(), 0, "safety reminder boxes are removed");
     assert.equal(await panel.getByTestId("sources").first().evaluate((el) => el.open), false, "sources start collapsed");
     await ask(d.page, "Which blocks do I need for the pulse oximeter?");
     const blocksAnswer = await bot(d.page).last().innerText();   // the block sheet answer is a numbered list with a small-print footer

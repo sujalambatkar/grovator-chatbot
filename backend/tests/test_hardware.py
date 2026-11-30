@@ -370,7 +370,7 @@ async def test_an_invented_example_pin_gets_one_strict_retry_instead_of_a_dead_e
     """Live run: "Can I connect the buzzer and the servo together?" -> the model wrote "e.g. GPIO15" and the student got only a refusal."""
     good = "Yes. Each module needs its own Signal pin on an available digital GPIO connector such as GPIO5, GPIO4 or GPIO19; the gateway connector also provides 5V and GND."
     llm = SeqLLM(["Connect the Servo signal to GPIO15 and the Buzzer signal to GPIO16.", good])
-    svc = build(real_retriever, llm)
+    svc = build(real_retriever, llm, turn_token_budget=0)   # the retry itself; with the 1,000-token budget on, see tests/test_turn_budget.py
     d = await turn(svc, "Can I connect the buzzer and the servo together?", "hw-sess-12")
     assert len(llm.calls) == 2 and "Do not name any GPIO number" in llm.calls[1][-1]["content"]
     assert d["grounded"] and "GPIO15" not in d["answer"] and "GPIO5" in d["answer"]

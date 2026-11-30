@@ -4,8 +4,8 @@ aliases:
 - sound sensor
 - microphone sensor
 category: Input
-working: Detects sound level with a microphone, amplifier and comparator (adjustable). It gives a digital HIGH when the sound is above
-  the threshold and LOW when below.
+working: Detects sound level with a microphone, amplifier and comparator (adjustable). It gives a digital HIGH when the sound is above the threshold
+  and LOW when below.
 example_code: sound_sensor.py.py
 gateway_key: sound_sensor
 description: Detects sound level with a microphone, amplifier and comparator (adjustable).
@@ -30,11 +30,13 @@ kit_connections:
   pins:
   - pin: D0
     connects_to: Available digital GPIO
-  warning: ''
-  note: 'interface: digital'
+  warning: Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required.
+  note: 'The digital GPIO connector provides Signal, 5V and GND. The module''s operating voltage is not documented: verify the module voltage.'
   source:
     file: grovator-esp32-gateway.json
     where: devices.sound_sensor
+  interface: digital
+  example_code: ''
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

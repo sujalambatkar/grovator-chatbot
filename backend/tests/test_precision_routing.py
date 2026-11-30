@@ -50,8 +50,16 @@ async def test_more_than_three_questions_are_capped_with_a_note(retriever):  # n
 async def test_tell_me_about_grovator_is_the_platform_not_the_open_page(retriever):  # noqa: F811
     llm = FakeLLM("Grovator is a learning platform.")
     d = await turn(build(retriever, llm, **GENERIC), "hello tell me about grovator", "plat-1", page="devices/alcohol_sensor")
+    # 30 Nov: answered from Grovator's own platform question sheet (knowledge/faq), no model call
+    assert d.get("canned") == "faq" and "learning platform" in d["answer"] and not llm.calls
+    assert "Alcohol" not in d["answer"] and not d["warnings"]
+
+
+@pytest.mark.asyncio
+async def test_a_platform_question_the_sheet_does_not_cover_gets_the_platform_note(retriever):  # noqa: F811
+    llm = FakeLLM("Grovator is a learning platform.")
+    await turn(build(retriever, llm, **GENERIC), "tell me about grovator and its history in schools", "plat-2", page="devices/alcohol_sensor")
     assert llm.calls[0][0]["content"] == GENERAL_SYSTEM and PLATFORM_NOTE in llm.calls[0][-1]["content"]
-    assert "Alcohol" not in d["answer"] and not d["warnings"] and d["intent"] == "general_tech"
 
 
 @pytest.mark.asyncio

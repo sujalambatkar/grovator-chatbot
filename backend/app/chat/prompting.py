@@ -37,7 +37,8 @@ def build_answer_messages(
         turns = turns[1:]
     if total_budget - fixed() < MIN_CONTEXT:
         summary = ""
-    context, used = build_context(hits, min(context_cap, max(0, total_budget - fixed())))
+    # never an empty CONTEXT (30 Nov: the model then told the student its context was empty / cut off)
+    context, used = build_context(hits, min(context_cap, max(MIN_CONTEXT, total_budget - fixed())))
 
     parts = []
     if summary:

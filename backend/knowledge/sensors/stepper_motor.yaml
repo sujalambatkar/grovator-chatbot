@@ -34,10 +34,12 @@ kit_connections:
     connects_to: Dedicated stepper connector
   warning: The stepper connector is internally connected to the motor interface (9 to 12V depending on the supplied power). Connect only the stepper
     motor there, never a sensor or a GPIO pin.
-  note: 'interface: stepper'
+  note: ''
   source:
     file: grovator-esp32-gateway.json
     where: devices.stepper_motor
+  interface: stepper
+  example_code: ''
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

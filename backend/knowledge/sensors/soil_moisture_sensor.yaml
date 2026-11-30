@@ -4,8 +4,8 @@ aliases:
 - soil moisture sensor
 - soil moisture
 category: Input
-working: 'Measures soil moisture with two probes pushed into the soil: wet soil conducts better. A comparator (adjustable) gives a digital
-  HIGH when the soil is wet (above the threshold) and LOW when dry.'
+working: 'Measures soil moisture with two probes pushed into the soil: wet soil conducts better. A comparator (adjustable) gives a digital HIGH
+  when the soil is wet (above the threshold) and LOW when dry.'
 example_code: Moisture_sensor.py.py
 gateway_key: soil_moisture_sensor
 description: 'Measures soil moisture with two probes pushed into the soil: wet soil conducts better.'
@@ -29,17 +29,14 @@ kit_connections:
 - kit: esp32_kit
   interface: digital
   pins:
-  - pin: VCC
-    connects_to: 3.3V or 5V
-  - pin: GND
-    connects_to: Ground
   - pin: D0
-    connects_to: any digital GPIO pin of the controller
-  note: ''
+    connects_to: Available digital GPIO
+  note: 'The digital GPIO connector provides Signal, 5V and GND. The module''s operating voltage is not documented: verify the module voltage.'
   example_code: Soilmoisture Sensor.py
   source:
-    file: Sensor Details and Pin Configurations - ESP Sensor Iist.pdf
-    where: row for Soil Moisture Sensor
+    file: grovator-esp32-gateway.json
+    where: devices.soil_moisture_sensor
+  warning: Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required.
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

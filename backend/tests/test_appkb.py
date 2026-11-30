@@ -110,7 +110,8 @@ async def test_general_question_uses_model_knowledge_without_retrieval(retriever
 @pytest.mark.asyncio
 async def test_general_answer_naming_a_pin_is_blocked(retriever):
     d, _ = await ask(retriever, "What is I2C?", FakeLLM("I2C uses two wires. On your kit use GPIO3 for the clock."))
-    assert d["refused_reason"] == "unsupported_pin"
+    # since 30 Nov (turn budget): no room for a retry, so only the sentence with the invented pin is dropped, not the whole answer
+    assert "GPIO3" not in d["answer"] and "two wires" in d["answer"], d["answer"]
 
 
 @pytest.mark.asyncio

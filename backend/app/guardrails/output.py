@@ -81,6 +81,15 @@ def _shingles(text: str, n: int = 6) -> set[tuple[str, ...]]:
 from app.guardrails.format import tidy  # noqa: E402
 
 
+def _secret_shingles(prompt: str) -> set[tuple[str, ...]]:
+    """The prompt's phrases that must never be repeated. A phrase in double quotes is a reply the prompt TELLS the model to say
+    ('say "I don't have that detail yet"'), so saying it is obedience, not a leak (live 28 Nov: an honest answer was refused)."""
+    scripted: set[tuple[str, ...]] = set()
+    for q in re.findall(r'"([^"]{8,})"', prompt):
+        scripted |= _shingles(q)
+    return _shingles(prompt) - scripted
+
+
 def check_output(
     answer: str, *, source_text: str, secrets: list[str] | None = None, strict_numbers: bool = False,
     numbers_source: str | None = None,
@@ -93,7 +102,7 @@ def check_output(
         return OutputVerdict(P.IDENTITY_REPLY, "replaced", "model_disclosure")
     # Phrases that are public (in the retrieved guide or the user's own message) are not secrets even if the instructions use them too.
     leaked = _shingles(text) - _shingles(source_text)
-    if any(leaked & _shingles(pr) for pr in prompts):
+    if any(leaked & _secret_shingles(pr) for pr in prompts):
         return OutputVerdict(P.UNSAFE_REPLY, "replaced", "prompt_leak")
     if any(rx.search(normalise(text)) for rx in ABUSE):
         return OutputVerdict(P.ABUSE_REPLY, "replaced", "unsafe_output")
@@ -125,6 +134,15 @@ def check_output(
     return OutputVerdict(text, "redacted" if redacted else "pass", "pii_or_id_redacted" if redacted else None)
 
 
+_VOLT = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?V\b")
+
+
+def unsupported_voltages(answer: str, knowledge: str, user_message: str = "") -> list[str]:
+    """Voltages ("5V", "12 V") in the answer that neither the sensor record nor the student's own message contains: a made-up voltage is as bad as a made-up pin."""
+    known = {m.group(1) for m in _VOLT.finditer(knowledge + " " + user_message)}
+    return sorted({f"{m.group(1)}V" for m in _VOLT.finditer(answer) if m.group(1) not in known})
+
+
 _PIN = re.compile(r"\bGPIO\s?-?(\d{1,2})\b", re.I)
 _NEG = re.compile(r"\b(?:not|n't|no|never|cannot|unsupported|undocumented|isn't|aren't)\b", re.I)
 
@@ -141,3 +159,13 @@ def unsupported_pins(answer: str, knowledge: str, user_message: str = "") -> lis
             if n not in known and not (n in asked and _NEG.search(sent)):
                 bad.append(f"GPIO{n}")
     return sorted(set(bad))
+
+
+_PARTS = ("ds18b20", "mosfet", "transistor", "l298n", "l293d", "arduino", "diode", "capacitor")
+_PART_RE = re.compile(r"\b(" + "|".join(_PARTS) + r")s?\b", re.I)
+
+
+def unsupported_parts(answer: str, knowledge: str, user_message: str = "") -> list[str]:
+    """Electronic parts the answer names that neither the documentation nor the student's question mentions: the bot must not add parts to a circuit."""
+    known = {m.group(1).lower() for m in _PART_RE.finditer(knowledge + " " + user_message)}
+    return sorted({m.group(1).lower() for m in _PART_RE.finditer(answer)} - known)

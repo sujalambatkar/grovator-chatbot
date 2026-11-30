@@ -29,17 +29,18 @@ kit_connections:
   interface: digital
   pins:
   - pin: VCC
-    connects_to: 5V (external supply recommended)
+    connects_to: 5V
   - pin: GND
-    connects_to: Ground
+    connects_to: GND
   - pin: Signal
-    connects_to: any digital GPIO pin
-  note: ''
+    connects_to: Available digital GPIO
+  note: The digital GPIO connector provides Signal, 5V and GND.
   example_code: Servo Motor.py
   source:
-    file: Sensor Details and Pin Configurations - ESP Sensor Iist.pdf
-    where: row for Servo Motor
-  warning: Use a suitable external supply if required by the servo. Observe current and voltage limits.
+    file: grovator-esp32-gateway.json
+    where: devices.servo
+  warning: Use a suitable external supply if required by the servo. Observe current and voltage limits. Do not assume 5V signals are safe for
+    ESP32 GPIOs; use level shifting when required.
 notes:
 - 'generated: true (from the sensor lists; edit this file freely, remove this note to protect it from re-import)'
 sources:

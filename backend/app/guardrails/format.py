@@ -44,9 +44,11 @@ def plain_math(text: str) -> str:
     text = re.sub(r"\\\((.+?)\\\)", lambda m: m.group(1).strip(), text, flags=re.S)
     text = re.sub(r"_\{([^{}]*)\}", r"_\1", text)   # subscripts first, so \frac arguments have no braces left
     text = re.sub(r"\^\{([^{}]*)\}", r"^\1", text)
+    grp = r"\{((?:[^{}]|\{[^{}]*\})*)\}"   # a brace group that may hold one inner group: \frac{{echo time} \times 0.0343}{2}
     for _ in range(3):
-        text = re.sub(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1) / (\2)", text)
-    for a, b in ((r"\times", "\u00d7"), (r"\cdot", "\u00b7"), (r"\approx", "\u2248"), (r"\div", "\u00f7"), (r"\pm", "\u00b1"), (r"\le", "\u2264"), (r"\ge", "\u2265"), (r"\;", " "), (r"\,", " "), (r"\left", ""), (r"\right", ""), (r"\text", ""), (r"\mathrm", "")):
+        text = re.sub(r"\\[dt]?frac\s*" + grp + r"\s*" + grp, lambda m: "(" + re.sub(r"[{}]", "", m.group(1)).strip() + ") / (" + re.sub(r"[{}]", "", m.group(2)).strip() + ")", text)
+    text = re.sub(r"\\sqrt\s*\{([^{}]*)\}", "\u221a(\\1)", text)
+    for a, b in ((r"\times", "\u00d7"), (r"\cdot", "\u00b7"), (r"\approx", "\u2248"), (r"\div", "\u00f7"), (r"\pm", "\u00b1"), (r"\le", "\u2264"), (r"\ge", "\u2265"), (r"\;", " "), (r"\,", " "), (r"\left", ""), (r"\right", ""), (r"\text", ""), (r"\mathrm", ""), (r"\mu", "\u00b5"), (r"\pi", "\u03c0"), (r"\Omega", "\u03a9"), (r"\Delta", "\u0394"), (r"\quad", " ")):
         text = text.replace(a, b)
     text = re.sub(r"_\{([^{}]*)\}", r"_\1", text)
     text = re.sub(r"\^\{([^{}]*)\}", r"^\1", text)
@@ -84,15 +86,20 @@ _YN_QUESTION = re.compile(r"^\W*(?:please |so |and |but |ok |okay )*(?:do|does|d
 _STRAY = re.compile(r"^\W*(?:yes|no)[.,:!]\s+", re.I)
 
 
+def is_yes_no(question: str) -> bool:
+    """"Is it safe?" is yes/no; "is it digital or analog?" is a choice (30 Nov: it got "Yes. It's digital")."""
+    return bool(_YN_QUESTION.search(question)) and not re.search(r"\bor\b(?!\s+not\b)", question, re.I)
+
+
 def drop_stray_verdict(question: str, text: str) -> str:
     """A "what is pressure?" answer must not start with "Yes.": the verdict is only for real yes/no questions."""
-    if _YN_QUESTION.search(question) or not _STRAY.match(text):
+    if is_yes_no(question) or not _STRAY.match(text):
         return text
     rest = _STRAY.sub("", text, count=1)
     return rest[:1].upper() + rest[1:]
 
 
-_WIRING_WORDS = re.compile(r"\b(?:GPIO ?-?\d*|VCC|GND|VIN)\b|\b(?i:jumper wires?|breadboard|wir(?:e|es|ed|ing)|connect(?:s|ed|ing|ion|ions)?|plug(?:s|ged|ging)?|pin numbers?)\b")
+_WIRING_WORDS = re.compile(r"\b(?:GPIO ?-?\d*|VCC|GND|VIN)\b|\b(?i:jumper wires?|breadboard|wir(?:e|es|ed|ing)|connect(?:s|ed|ing|ion|ions)?|plug(?:s|ged|ging)?|pin numbers?|pins? \d+)\b")
 
 
 def mentions_wiring(text: str) -> bool:
@@ -113,3 +120,115 @@ def strip_wiring(text: str) -> str:
             kept.append(" ".join(sents))
     out = re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
     return out or text
+
+
+# ---- an answer cut off by the token limit ends at its last complete sentence / item -----------------------------------------
+_END_OK = re.compile(r"[.!?:)\]][\"'\u201d\u2019»*`]*\s*$|\*\*\s*$|`\s*$|^\s*\|.*\|\s*$")   # a quote or bold mark ends a line only after punctuation
+
+
+def trim_cut_off(text: str) -> str:
+    """The model hit max_tokens: drop the unfinished last line, then any heading / lead-in left without content."""
+    lines = text.rstrip().split("\n")
+    if lines and not _END_OK.search(lines[-1]):
+        last = lines.pop()
+        sents = re.split(r"(?<=[.!?])\s+", last.strip())
+        if len(sents) > 1:   # keep the finished sentences of that line
+            lines.append(last[: last.rfind(sents[-1])].rstrip())
+    return drop_empty_tail("\n".join(lines).rstrip()) or text
+
+
+_EMPTY_TAIL = re.compile(r"^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$|[-*]\s+\*\*[^*]+\*\*:?\s*$|\d+[.)]\s+\*\*[^*]+\*\*:?\s*$)")
+
+
+def drop_empty_tail(text: str) -> str:
+    """An item / heading / lead-in with nothing under it ("- **Safety note**", "### Steps", "Then:") is never a good last line, cut off or not."""
+    lines = text.rstrip().split("\n")
+    while lines and (not lines[-1].strip() or re.match(r"^\s*(?:[-*]|\d+[.)])\s*$", lines[-1]) or _EMPTY_TAIL.match(lines[-1]) or lines[-1].rstrip().endswith(":")):
+        lines.pop()
+    return "\n".join(lines).rstrip()
+
+
+# ---- arithmetic in a worked example: "34 x 30 / 2 = 510 / 2 = 255" is a halving too many ----------------------------------------
+_UNIT = re.compile(r"(?<=[\d\s])(?:[A-Za-z\u00b5]+(?:/[A-Za-z\u00b5]+)+|cm|mm|km|ms|\u00b5s|us|kHz|Hz|mV|mA|V|m|s|%)\b", re.I)
+_X = re.compile(r"(?<=\d)\s*x\s*(?=\d)")
+_EXPR = r"\d+(?:\.\d+)?(?:\s*[\u00d7\u00f7/+]\s*\d+(?:\.\d+)?)*"
+_CHAIN = re.compile(_EXPR + r"(?:\s*=\s*" + _EXPR + r")+")
+
+
+def _value(expr: str) -> float | None:
+    try:
+        return float(eval(expr.replace("\u00d7", "*").replace("\u00f7", "/"), {"__builtins__": {}}, {}))   # only digits, spaces and + * / reach here
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def arithmetic_errors(text: str) -> list[str]:
+    """Calculation chains ("a x b / 2 = c / 2 = d") whose two sides differ. Units are ignored; a chain that is correct, or not numeric, is never reported."""
+    clean = _X.sub(" \u00d7 ", _UNIT.sub("", text.replace("\u2009", " ").replace(",", "")))
+    bad: list[str] = []
+    for m in _CHAIN.finditer(clean):
+        sides = [s.strip() for s in m.group(0).split("=")]
+        vals = [_value(s) for s in sides]
+        for (a, va), (b, vb) in zip(zip(sides, vals), zip(sides[1:], vals[1:])):
+            if va is not None and vb is not None and abs(va - vb) > max(0.01 * abs(va), 0.05):
+                bad.append(f"{m.group(0)}  ({a} is {va:g}, not {b})")
+                break
+    return bad
+
+
+# ---- the answer talks about the bot's own inputs (30 Nov: "The CONTEXT I have is cut off", "since the context I was given is empty") ----
+_META_CLAUSE = re.compile(r",?\s*(?:since|because|as)\s+(?:the|my)\s+(?:context|notes|information|documents?)\b[^.?!]*", re.I)
+_META_WHERE = re.compile(r"\s+(?:in|from)\s+(?:the|my)\s+(?:context|notes)\b", re.I)
+_META_LEAD = re.compile(r"\b(?:based on|according to|from)\s+(?:the|my|this)\s+(?:kit'?s?\s+)?(?:information|context|notes|documents?|record)(?:\s+(?:provided|given|i have|i was given))?\s*[,:]\s*", re.I)
+_META_TAIL = re.compile(r",?\s*(?:based on|according to|from)\s+(?:the|my|this)\s+(?:kit'?s?\s+)?(?:information|context|notes|documents?|record)(?:\s+(?:provided|given|i have|i was given))?(?=[.:!?])", re.I)
+_META_SENTENCE = re.compile(r"\bCONTEXT\b|\b(?:the|my)\s+context\b|\bcontext\s+(?:i\b|documents?|provided|given)|\b(?:the|my)\s+notes\b|\bi was given\b"
+                            r"|\bprovided\s+(?:context|information|documents?)\b|\b(?:cut off|truncated)\b[^.?!]*\b(?:context|information|notes)\b"
+                            r"|\b(?:the|this|its|kit'?s?|sensor'?s?)\s+(?:[\w-]+\s+){0,3}record\b|\b(?:information|notes|documents?|records?|details?) (?:that )?i (?:have|was given)\b", re.I)
+NO_INFO_SENTENCE = "I don't have that information yet."
+_POINTER = " Please check your kit documentation or ask your teacher."
+
+
+def strip_meta(text: str) -> str:
+    """The student sees "I don't have that information yet" and where to look, never how the prompt was built."""
+    if not re.search(r"context|notes|provided|i was given|cut off|truncated|record|i have", text, re.I):
+        return text
+    replaced = False
+    out_lines = []
+    lines = [_META_TAIL.sub("", _META_LEAD.sub("", _META_WHERE.sub("", _META_CLAUSE.sub("", ln)))) for ln in text.split("\n")]
+    kept = [" ".join(x for x in re.split(r"(?<=[.!?])\s+", ln) if not _META_SENTENCE.search(x)) for ln in lines]
+    if len(re.findall(r"[A-Za-z]+", " ".join(kept))) >= 30:   # enough real content: the meta sentences just go
+        out = "\n".join(k for k, ln in zip(kept, lines) if k.strip() or not ln.strip())
+        return re.sub(r"(^|(?<=[.!?]\s)|\n)([a-z])", lambda m: m.group(1) + m.group(2).upper(), out).strip()
+    for line in lines:
+        parts = []
+        for sent in re.split(r"(?<=[.!?])\s+", line):
+            if _META_SENTENCE.search(sent):
+                lead = re.match(r"^\s*(?:[-*]|\d+[.)])\s+", sent)
+                sent = (lead.group(0) if lead else "") + NO_INFO_SENTENCE
+                replaced = True
+                if parts and parts[-1].endswith(NO_INFO_SENTENCE):
+                    continue
+            parts.append(sent)
+        out_lines.append(" ".join(parts))
+    out = "\n".join(out_lines)
+    out = re.sub(r"I don't have that information yet\.\s+(?=I don't have\b)", "", out)
+    out = re.sub(r"(I don't have [^.!?\n]{0,80}yet[^.!?\n]*[.!?])\s+I don't have that information yet\.", r"\1", out)
+    out = re.sub(r"(^|(?<=[.!?]\s)|\n)([a-z])", lambda m: m.group(1) + m.group(2).upper(), out)
+    if replaced and not re.search(r"teacher|documentation|datasheet", out, re.I):
+        out = out.rstrip() + _POINTER
+    return out
+
+
+def renumber(text: str) -> str:
+    """A numbered list with a dropped line (1, 3, 4) is numbered again (1, 2, 3)."""
+    out, n, prev_num = [], 0, False
+    for ln in text.split("\n"):
+        m = re.match(r"^(\s*)(\d+)([.)])(\s+)", ln)
+        if m and not m.group(1):
+            n = n + 1 if prev_num or n else 1
+            ln = f"{n}{m.group(3)}{m.group(4)}" + ln[m.end():]
+            prev_num = True
+        elif ln.strip() and not ln.startswith((" ", "\t")) and not re.match(r"^[-*•]\s", ln):
+            n, prev_num = 0, False
+        out.append(ln)
+    return "\n".join(out)

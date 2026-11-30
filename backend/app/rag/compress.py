@@ -10,7 +10,7 @@ from app.config import Settings
 from app.rag.chunking import _sentences
 from app.rag.embeddings import embed_docs
 from app.rag.store import Hit
-from app.rag.tokens import count_tokens
+from app.rag.tokens import count_tokens, truncate_tokens
 
 _VEC_CACHE: dict[str, np.ndarray] = {}
 _VEC_CACHE_MAX = 20_000
@@ -81,4 +81,6 @@ def build_context(hits: list[Hit], budget: int) -> tuple[str, list[Hit]]:
         parts.append(f"[{len(used)+1}] {h.text}")
         used.append(h)
         total += t
+    if not used and hits and budget > 0:   # the best hit, cut to fit, rather than nothing
+        parts, used = [f"[1] {truncate_tokens(hits[0].text, budget)}"], [hits[0]]
     return "\n".join(parts), used

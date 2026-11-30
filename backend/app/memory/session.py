@@ -21,6 +21,8 @@ class SessionState:
     turns: list[Turn] = field(default_factory=list)
     focus: list[str] = field(default_factory=list)  # device keys being discussed (so 'it', 'what next?' resolve)
     history_tokens: int = 0  # tokens of every completed turn: what a 'send the full chat every time' bot would resend
+    sensor: str = ""  # the catalog sensor this chat is about (set when a question names or resolves one); "it" means this sensor
+    answers: dict = field(default_factory=dict)  # question key -> {answer, sources, intent, grounded}: model answers of THIS session, reused for a repeat (0 tokens)
 
 
 def make_redis(url: str):
@@ -47,7 +49,8 @@ class SessionStore:
             return SessionState()
         d = json.loads(raw)
         return SessionState(summary=d.get("summary", ""), turns=[Turn(**t) for t in d.get("turns", [])],
-                            focus=list(d.get("focus", [])), history_tokens=int(d.get("history_tokens", 0)))
+                            focus=list(d.get("focus", [])), history_tokens=int(d.get("history_tokens", 0)), answers=dict(d.get("answers", {})),
+                            sensor=str(d.get("sensor", "")))
 
     async def save(self, user_id: str, session_id: str, state: SessionState) -> None:
         state.turns = state.turns[-MAX_TURNS:]

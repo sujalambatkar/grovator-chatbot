@@ -3,6 +3,7 @@
 Layout (relative to the knowledge directory):
     applications/<slug>/application.yaml     one application per folder (+ optional docs/*.md)
     sensors/<id>.yaml   blocks/<id>.yaml   kits/<id>.yaml   media/<id>.yaml (+ the image file)
+    faq/<set>.yaml      student questions with checked answers (platform, block coding)
 """
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
-from knowledge.models import Application, Block, Kit, Media, Sensor
+from knowledge.models import Application, Block, FaqEntry, FaqSet, Kit, Media, Sensor
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent
 
@@ -32,6 +33,7 @@ class Knowledge:
     kits: dict[str, Kit] = field(default_factory=dict)
     media: dict[str, Media] = field(default_factory=dict)
     docs: dict[str, str] = field(default_factory=dict)   # "<slug>/docs/<file>.md" -> markdown text
+    faq: dict[str, FaqEntry] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -51,6 +53,13 @@ def _read(path: Path, model, into: dict, k: Knowledge, expect_id: str | None = N
     into[obj.id] = obj
 
 
+def _read_set(path: Path, into: dict, k: Knowledge) -> None:
+    try:
+        into[path.stem] = FaqSet.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    except (yaml.YAMLError, ValidationError, TypeError) as exc:
+        k.problems.append(f"{path.relative_to(k.root)}: {exc}")
+
+
 def load(root: Path | None = None) -> Knowledge:
     """Parse everything. Never raises for content errors: look at `.problems` (validate() raises)."""
     k = Knowledge(root=Path(root or KNOWLEDGE_DIR))
@@ -64,6 +73,14 @@ def load(root: Path | None = None) -> Knowledge:
         _read(p, Kit, k.kits, k, expect_id=p.stem)
     for p in sorted((k.root / "media").glob("*.yaml")):
         _read(p, Media, k.media, k, expect_id=p.stem)
+    for p in sorted((k.root / "faq").glob("*.yaml")):
+        sets: dict[str, FaqSet] = {}
+        _read_set(p, sets, k)
+        for fs in sets.values():
+            for e in fs.entries:
+                if e.id in k.faq:
+                    k.problems.append(f"faq/{p.name}: duplicate id '{e.id}'")
+                k.faq[e.id] = e
     for p in sorted((k.root / "applications").glob("*/docs/*.md")):
         k.docs[str(p.relative_to(k.root / "applications"))] = p.read_text(encoding="utf-8")
     _link_sheet_blocks(k)
@@ -116,6 +133,11 @@ def _cross_check(k: Knowledge) -> None:
             k.problems.append(f"block {b.id}: sensor '{b.sensor}' not found in sensors/")
         if b.language == "python":
             _parses(f"block {b.id} code", b.code, k)
+    titles = {b.title.lower() for b in k.blocks.values()}
+    for e in k.faq.values():
+        for t in e.blocks:
+            if titles and t.lower() not in titles:
+                k.problems.append(f"faq {e.id}: block '{t}' is not a block-sheet title")
     for kit in k.kits.values():
         for g in kit.port_groups:
             if g.photo and g.photo not in k.media:
