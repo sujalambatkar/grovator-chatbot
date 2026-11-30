@@ -5,7 +5,7 @@ Guidance for Claude Code when working in this repo. Read `README.md` for the ful
 ## What this is
 A guardrailed, token-efficient chatbot for **Grovator** (Grok Learning's ed-tech platform). A Next.js demo page shows course content (courses, lessons, block reference, platform tools); a chat widget answers questions about that content and the platform, remembers the conversation, refuses anything off-topic, and shows tokens used vs. a naive bot.
 
-- `backend/` FastAPI + RAG (Qdrant, fastembed, Redis) + Groq LLM. Python 3.11.
+- `backend/` FastAPI + RAG (Qdrant, fastembed, Redis) + Anthropic Claude Haiku 5.5 LLM (Groq / Gemini clients exist for testing only). Python 3.11.
 - `frontend/` Next.js (App Router, TypeScript) demo page + `ChatWidget`. Node >= 18.18.
 - `eval/` data-driven eval harness (JSONL test sets). `docs/chatbot/` decisions + bug diary.
 
@@ -15,7 +15,7 @@ A guardrailed, token-efficient chatbot for **Grovator** (Grok Learning's ed-tech
 ```bash
 cd backend
 uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-cp .env.example .env     # user must add GROQ_API_KEY (or GEMINI_API_KEY with LLM_PROVIDER=gemini) themselves; set DEMO_MODE=true, QDRANT_URL=memory, REDIS_URL=memory
+cp .env.example .env     # user must add ANTHROPIC_API_KEY (LLM_PROVIDER=anthropic) themselves; set DEMO_MODE=true, QDRANT_URL=memory, REDIS_URL=memory
 cd ../frontend && cp .env.example .env.local && npm install   # set NEXT_PUBLIC_CHATBOT_API_URL to the backend URL
 ```
 Windows: use `.venv\Scripts\python` instead of `.venv/bin/python`.

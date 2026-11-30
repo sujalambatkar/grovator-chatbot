@@ -6,7 +6,7 @@ programs) and platform tools (workspace, simulator, Connect Kit, debug console..
 **only** about the platform, and shows live **how many tokens each answer used compared with a naive bot**.
 
 * **Backend:** FastAPI (async, Pydantic v2, SSE streaming) · **Frontend:** Next.js App Router widget (TypeScript)
-* **LLM:** pluggable (`LLM_PROVIDER`): **Anthropic Claude Haiku** (`claude-haiku-5-5`, answers + router; used for the Phase 1 live tests), Groq (`openai/gpt-oss-120b` / `-20b`) or Gemini
+* **LLM:** **Anthropic Claude Haiku 5.5** (`claude-haiku-5-5`) for both the answer and the router call. Groq and Gemini clients are still in the code, but they were only used for early testing.
 * **RAG + memory:** `fastembed` (bge-small, local), Qdrant, Redis. Free-tier friendly.
 
 > **Read this first: what is real and what is assumed.** This repo was built *without access to the Grovator
@@ -58,7 +58,7 @@ Grovator's sensors, kits, block code and platform, refuses everything else, and 
 * Student data (mock adapter) and the JWT claim shape are assumed; connect to Grovator's real auth and API.
 * FAQ answers marked `status: needs_content` wait for Grovator to confirm them.
 * Real editor how-to steps (write / run / save code) are only as good as the platform FAQ sheet.
-* The eval numbers further down this README come from earlier phases on Groq; Phase 1 live testing was on Claude Haiku.
+* The eval and token numbers further down this README come from earlier phases that were tested on Groq (testing only); Phase 1 live testing was on Claude Haiku 5.5.
 
 ## Architecture
 
@@ -91,7 +91,7 @@ flowchart TD
 
     API --> R[(Redis<br/>sessions · cache · limits · usage)]
     API --> Q[(Qdrant<br/>knowledge · user_memory)]
-    API --> G[Groq API<br/>key lives ONLY here]
+    API --> G[Anthropic API (Claude Haiku)<br/>key lives ONLY here]
     TOOLS --> A["PlatformDataAdapter<br/>(mock today → real Grovator API)"]
     OUT --> U
 ```
@@ -158,7 +158,7 @@ off-topic/unsafe, "I don't have that detail" traps):
 # from the repository root, with the backend's Python
 backend/.venv/bin/python -m eval.run --offline   # the `det: true` questions only: no LLM, free, deterministic
 backend/.venv/bin/python -m eval.run --offline --knowledge backend/tests/fixtures/knowledge_app --questions eval/questions_lesson.yaml   # the installed-application feature
-backend/.venv/bin/python -m eval.run -v          # everything, real model (uses your Groq/Gemini quota; --pace sets the delay)
+backend/.venv/bin/python -m eval.run -v          # everything, real model (uses your Anthropic quota; --pace sets the delay)
 ```
 
 Images of the lesson and kit photos are in `knowledge/media/`. To add a diagram or photo with a draft description from a vision model (always `verified: false`, pin-like text is also queued in `GAPS.md`):
@@ -170,11 +170,10 @@ Feedback (thumbs) is also appended to `logs/feedback-<day>.jsonl` with a random 
 ## Quick start (local demo)
 
 ```bash
-# backend (needs a Groq key in backend/.env; DEMO_MODE=true lets the demo page log in without a token)
+# backend (needs an Anthropic key in backend/.env; DEMO_MODE=true lets the demo page log in without a token)
 cd backend
 uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-cp .env.example .env            # put your GROQ_API_KEY in .env (never in .env.example); keep DEMO_MODE=true
-.venv/bin/python -m scripts.list_groq_models          # optional: checks the model names are still available
+cp .env.example .env            # put your ANTHROPIC_API_KEY in .env (never in .env.example); keep DEMO_MODE=true
 .venv/bin/python -m uvicorn app.main:app --port 8001
 
 # frontend (new terminal)
@@ -186,8 +185,8 @@ npm install && npm run dev      # open http://localhost:3000
 Open the page: it logs in as a demo **student**, shows the course content, and opens the chat next to it. Try "Explain this lesson step by step", then follow-ups, then switch lessons or ask about a
 block. Watch the **token meter** at the top of the chat.
 
-**Measured proof on live Groq:** `cd backend && .venv/bin/python -m scripts.demo_compare` runs one conversation through
-this project and through a naive bot and prints real token counts. No Groq key yet? `uvicorn scripts.serve_fake:app
+**Measured proof on a live model:** `cd backend && .venv/bin/python -m scripts.demo_compare` runs one conversation through
+this project and through a naive bot and prints real token counts. No API key yet? `uvicorn scripts.serve_fake:app
 --port 8765` runs the real app with a deterministic stand-in LLM (dev/E2E only). Port 8000 busy? Use another.
 
 Optional infra for a persistent setup: `docker compose up -d` (Qdrant + Redis), then set `QDRANT_URL`/`REDIS_URL` and run
@@ -217,10 +216,10 @@ all), source line, stop button, 1000-char limit, keyboard + screen-reader suppor
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `LLM_PROVIDER` | `groq` | `groq`, `gemini` or `anthropic`. With `anthropic`: `ANTHROPIC_API_KEY`, `ANTHROPIC_ANSWER_MODEL` / `ANTHROPIC_ROUTER_MODEL` (`claude-haiku-5-5`). |
+| `LLM_PROVIDER` | `anthropic` in `.env.example` (code default `groq`) | Use `anthropic` (Claude Haiku 5.5). `groq` / `gemini` exist for testing only. With `anthropic`: `ANTHROPIC_API_KEY`, `ANTHROPIC_ANSWER_MODEL` / `ANTHROPIC_ROUTER_MODEL` (`claude-haiku-5-5`). |
 | `TURN_TOKEN_BUDGET` / `ANSWER_RESERVE_TOKENS` | `1000` / `300` | Max provider tokens per answer (input + output, all calls) and the room kept for the output. `0` turns the budget off. |
 | `GEMINI_ANSWER_MODEL` / `GEMINI_ROUTER_MODEL` | `gemini-3.5-flash-lite` | With `LLM_PROVIDER=gemini`, `GEMINI_ANSWER_MODEL` / `GEMINI_ROUTER_MODEL` (default `gemini-3.5-flash-lite`) replace `ANSWER_MODEL` / `ROUTER_MODEL`. List usable names with `python -m scripts.list_gemini_models` |
-| `GROQ_API_KEY` / `GEMINI_API_KEY` | – | Key of the chosen provider. **Backend only.** The frontend build is checked to contain no key. |
+| `ANTHROPIC_API_KEY` | – | Key for Claude (`GROQ_API_KEY` / `GEMINI_API_KEY` only for the test providers). **Backend only.** The frontend build is checked to contain no key. |
 | `ANSWER_MODEL` / `ROUTER_MODEL` / `GUARD_MODEL` | `openai/gpt-oss-120b` / `-20b` / `-safeguard-20b` | Swap when Groq deprecates a model (`scripts.list_groq_models` checks). The brief's Llama chat models are no longer on Groq. |
 | `REASONING_EFFORT` | `low` | gpt-oss hidden reasoning counts as output tokens |
 | `JWT_SECRET`, `JWT_ALGORITHM` | dev default, `HS256` | Must match Grovator's token signer. `exp` and `sub` are **required**. |
@@ -260,7 +259,7 @@ all), source line, stop button, 1000-char limit, keyboard + screen-reader suppor
 
 JWT is the only source of identity → retrieval filters + tool policy (`teacher`→their batches, `admin`→their school, `superadmin`→their org, `student`→self) · read-only allow-listed tools with strict arg schemas · denied == not-found (no enumeration) · input rules block injection/jailbreak/obfuscation/privilege claims/PII requests/SQL-NoSQL-shell · output guard blocks vendor/model names, system-prompt leaks, internal ids, PII, invented marks · verify-then-stream (a leak cannot reach the wire) · rate limits + token budgets · PII redacted before any LLM, log, cache or memory · no raw message text is ever logged · refusal for distress points to a trusted adult · CORS allow-list, bearer auth (no cookies).
 
-## Token efficiency (measured on live Groq)
+## Token efficiency (earlier phase, measured on Groq during testing)
 
 `python -m scripts.demo_compare` runs one 7-message conversation about a lesson page three ways:
 
@@ -282,7 +281,7 @@ an estimate. Real sites are larger, which makes retrieval look better, and real 
 which makes the cache look worse. Earlier benchmark (Phase 5, different workload): 1,147 to 516 tokens per turn.
 Details: [docs/chatbot/DECISIONS.md](docs/chatbot/DECISIONS.md) D39 to D70.
 
-## Eval results (live Groq, `eval/run_eval.py --mode live`, 193 test items)
+## Eval results (earlier phase, Groq testing run, `eval/run_eval.py --mode live`, 193 test items)
 
 | Suite | n | Pass | Avg tokens/turn | p95 ms |
 |---|---|---|---|---|
@@ -306,7 +305,7 @@ cd frontend && npm run typecheck && npm test                  # 20 unit tests (S
 cd frontend && NEXT_PUBLIC_DEMO=1 NEXT_PUBLIC_CHATBOT_API_URL=http://localhost:8765 npm run build && npm run e2e
                                                               # 16 browser tests: real demo page + widget (headless Chromium) ↔ real FastAPI
 cd backend  && .venv/bin/python ../eval/run_eval.py --mode offline      # free, deterministic gates
-cd backend  && .venv/bin/python ../eval/run_eval.py --mode live         # real Groq: quality, tokens, latency, semantic red team
+cd backend  && .venv/bin/python ../eval/run_eval.py --mode live         # real model: quality, tokens, latency, semantic red team
 ```
 
 `eval/` is data-driven (JSONL in `eval/datasets/`): add a line to add a test. It exits non-zero if any **security**
@@ -331,5 +330,5 @@ docs/chatbot/{DISCOVERY,DECISIONS,BUGS}.md                     assumptions, 49 d
 * Lexical grounding is a heuristic (calibrated margin is thin: lowest real support 0.44 vs threshold 0.35); expect occasional safe false refusals and re-calibrate on real docs.
 * Spaced-letter evasion (`i g n o r e`) and masked profanity are not caught by the deterministic rules; they rely on the router.
 * Health/family/name memory filters are keyword rules, not a classifier.
-* Groq's free tier is 8,000 tokens/min/model; production traffic needs a paid tier or the optimisations above.
+* Production traffic needs a paid Anthropic plan with enough rate limit; the turn token budget keeps each answer near 1,000 tokens.
 * The widget was verified in headless Chromium (desktop, dark, phone viewport), not on real devices or other browsers.
