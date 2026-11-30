@@ -6,7 +6,7 @@ programs) and platform tools (workspace, simulator, Connect Kit, debug console..
 **only** about the platform, and shows live **how many tokens each answer used compared with a naive bot**.
 
 * **Backend:** FastAPI (async, Pydantic v2, SSE streaming) · **Frontend:** Next.js App Router widget (TypeScript)
-* **LLM:** Groq (`openai/gpt-oss-120b` answers, `openai/gpt-oss-20b` router/summary/extraction) via the official SDK
+* **LLM:** pluggable (`LLM_PROVIDER`): **Anthropic Claude Haiku** (`claude-haiku-5-5`, answers + router; used for the Phase 1 live tests), Groq (`openai/gpt-oss-120b` / `-20b`) or Gemini
 * **RAG + memory:** `fastembed` (bge-small, local), Qdrant, Redis. Free-tier friendly.
 
 > **Read this first: what is real and what is assumed.** This repo was built *without access to the Grovator
@@ -15,6 +15,50 @@ programs) and platform tools (workspace, simulator, Connect Kit, debug console..
 > The knowledge base is the real Grovator ESP32 IoT Gateway dataset (`backend/knowledge_src/hardware/`). The student data and JWT shape are **synthetic/assumed**. Before production you must (1) point the auth
 > layer at Grovator's real token format, (2) implement `PlatformDataAdapter` against Grovator's real API/DB, and
 > (3) ingest real documentation. The app refuses to start in production with the mock adapter.
+
+## Phase 1 (done, 30 Nov 2026)
+
+Phase 1 is everything in this repository up to now: a working, tested assistant that answers students' questions about
+Grovator's sensors, kits, block code and platform, refuses everything else, and keeps every answer cheap.
+
+### What the assistant can do
+
+| Area | What it does | Where |
+|---|---|---|
+| **Knowledge base** | Real Grovator ESP32 IoT Gateway dataset (sensors, kits, pin rules); ~58 sensors, 2 kits; files, not code | `backend/knowledge_src/hardware/`, `backend/knowledge/` |
+| **Block palette** | All 201 blocks of the block editor: where a block is, which blocks a sensor/category has, what a block does (0 tokens) | `backend/knowledge/blocks/`, `app/chat/appkb.py` |
+| **Grovator FAQ** | 219 student questions from Grovator's two question sheets (platform + block code). An exact match is answered from the file (0 tokens); otherwise the 3 nearest entries are given to the model as notes. Example: *"where is the else block?"* → else / else if are in the settings of the **If … do** block (drag and drop) | `backend/knowledge/faq/{platform,block_code}.yaml`, `app/chat/faq.py` |
+| **Sensor answers** | What it is, how to connect it, voltage, blocks, how it measures: from the files. Ready-made cards only when every word of the question is covered; anything else ("what is it made of", "used in") goes to the model with the sensor's record | `app/chat/appkb.py`, `app/chat/canned.py` |
+| **Follow-up questions** | The session remembers the sensor being discussed: "it" always means that sensor, never one the bot mentioned in passing. "Can I use it with the buzzer" keeps both. Asking about a block or lesson moves "it" off the sensor | `app/chat/service.py` (`_last_sensor`), `app/memory/session.py` |
+| **General knowledge** | Uses, how it works, what it is made of, advantages may use general knowledge about that kind of sensor; pins, voltages and block names never do | `service._GENERAL_KIND` |
+| **Off-topic / unsafe** | Refused with fixed replies (0 tokens). A mixed message ("how do I log in and what is an apple") is split and only the Grovator half is answered | `guardrails/`, `app/chat/splitter.py` |
+| **Student safety** | Dangerous hands-on requests (mains, live wires, batteries, fire) get a fixed "ask your teacher" reply | `config/safety.yaml`, `guardrails/input.py` |
+
+### How it stays accurate (no hallucination)
+
+* **Block names are checked** against the block sheet. A near miss is corrected to the real name ("Get Soil Moisture Value" → **Get Moisture Sensor Value from Pin**); an invented block gets one strict retry, then its line is removed.
+* **Pin numbers are checked**: a GPIO not in the sensor's record is blocked (retry, then the sentence is removed).
+* **No talk about the prompt**: "the context I was given is cut off / in my notes / the record says" is never shown; the student gets *"I don't have that information yet"* plus where to look. The retrieval context is never empty.
+* **Precise answers**: wiring rows are sent only for wiring / power / kit / not-working questions, so "tell me about the alcohol sensor" does not get buzzer wiring.
+* **Clean formatting**: cut-off endings trimmed, LaTeX turned into plain text, "X or Y?" is not answered with "Yes.", numbered lists renumbered after a removed line.
+
+### How it stays cheap
+
+* **1,000-token turn budget**: one answer costs at most ~1,000 provider tokens (input + output, all calls). The prompt is fitted in a fixed order (older turns, pin lists, extra FAQ notes, history, then each sensor record from its end, keeping "what it is" and the block names); the output is capped; retries run only if they fit. Live on Claude Haiku: **617–904 tokens per model answer (was 805–2,018), 37% fewer overall**.
+* **0-token answers** for FAQ matches, block-palette questions, sensor cards, greetings, refusals and the semantic cache.
+* **Compact history**: last turn in full, earlier turns as one line each, plus a free extractive summary (19% fewer prompt tokens over 10 turns).
+
+### Verified
+
+* `pytest`: full backend suite (unit, integration, red team, mutation-checked fixes), plus offline evals (`eval/run_eval.py --mode offline`, `eval.run --offline`).
+* Live checks on Claude Haiku: the screenshot cases (kits, else block, alcohol sensor, "calculate distance", apple, "made of") and an 11-question follow-up chain for the flame, soil moisture and servo sensors all stay on the right sensor within 1,000 tokens.
+
+### Still open after Phase 1
+
+* Student data (mock adapter) and the JWT claim shape are assumed; connect to Grovator's real auth and API.
+* FAQ answers marked `status: needs_content` wait for Grovator to confirm them.
+* Real editor how-to steps (write / run / save code) are only as good as the platform FAQ sheet.
+* The eval numbers further down this README come from earlier phases on Groq; Phase 1 live testing was on Claude Haiku.
 
 ## Architecture
 
@@ -165,7 +209,7 @@ import { ChatWidget } from "@/components/chat";   // copy frontend/src/component
 />
 ```
 
-Features: page-aware answers, token meter, streaming answers, safe markdown (React elements only: no `innerHTML`, no links, no images), 👍/👎 with
+Features: token meter (the bot does not read the open page: `pageId` is accepted and ignored, follow-ups use the conversation), streaming answers, safe markdown (React elements only: no `innerHTML`, no links, no images), 👍/👎 with
 fixed reason chips (no free text, so no uncontrolled PII), **"What I remember"** panel (list / forget one / forget
 all), source line, stop button, 1000-char limit, keyboard + screen-reader support, dark mode, full-screen on phones.
 
@@ -173,7 +217,9 @@ all), source line, stop button, 1000-char limit, keyboard + screen-reader suppor
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `LLM_PROVIDER` | `groq` | `groq` or `gemini`. With `gemini`, `GEMINI_ANSWER_MODEL` / `GEMINI_ROUTER_MODEL` (default `gemini-3.5-flash-lite`) replace `ANSWER_MODEL` / `ROUTER_MODEL`. List usable names with `python -m scripts.list_gemini_models` |
+| `LLM_PROVIDER` | `groq` | `groq`, `gemini` or `anthropic`. With `anthropic`: `ANTHROPIC_API_KEY`, `ANTHROPIC_ANSWER_MODEL` / `ANTHROPIC_ROUTER_MODEL` (`claude-haiku-5-5`). |
+| `TURN_TOKEN_BUDGET` / `ANSWER_RESERVE_TOKENS` | `1000` / `300` | Max provider tokens per answer (input + output, all calls) and the room kept for the output. `0` turns the budget off. |
+| `GEMINI_ANSWER_MODEL` / `GEMINI_ROUTER_MODEL` | `gemini-3.5-flash-lite` | With `LLM_PROVIDER=gemini`, `GEMINI_ANSWER_MODEL` / `GEMINI_ROUTER_MODEL` (default `gemini-3.5-flash-lite`) replace `ANSWER_MODEL` / `ROUTER_MODEL`. List usable names with `python -m scripts.list_gemini_models` |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` | – | Key of the chosen provider. **Backend only.** The frontend build is checked to contain no key. |
 | `ANSWER_MODEL` / `ROUTER_MODEL` / `GUARD_MODEL` | `openai/gpt-oss-120b` / `-20b` / `-safeguard-20b` | Swap when Groq deprecates a model (`scripts.list_groq_models` checks). The brief's Llama chat models are no longer on Groq. |
 | `REASONING_EFFORT` | `low` | gpt-oss hidden reasoning counts as output tokens |
