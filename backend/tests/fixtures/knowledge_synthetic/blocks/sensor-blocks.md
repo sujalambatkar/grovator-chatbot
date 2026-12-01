@@ -2,7 +2,6 @@
 title: "Blocks: Sensors"
 category: blocks
 order: 33
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What sensor blocks do
 Sensor blocks are light blue. They are round reporter blocks that give you a value, so you drop them inside other blocks such as if, display text or send data.

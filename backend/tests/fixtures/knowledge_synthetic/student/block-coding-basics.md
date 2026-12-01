@@ -1,6 +1,5 @@
 ---
 title: Block Coding Basics
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What is block coding
 Block coding lets you build programs by snapping colourful blocks together instead of typing code. Each block is one instruction. Blocks stack from top to bottom and the computer runs them in that order.

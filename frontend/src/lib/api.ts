@@ -1,5 +1,5 @@
 import { createSseParser } from "./sse";
-import type { ContentResponse, FeedbackReason, Memory, Rating, StreamEvent } from "./types";
+import type { ContentResponse, FeedbackReason, Rating, StreamEvent } from "./types";
 
 export interface ApiConfig {
   baseUrl: string;
@@ -104,15 +104,6 @@ export async function* streamChat(
   }
 }
 
-export async function listMemories(cfg: ApiConfig): Promise<Memory[]> {
-  return (await (await call(cfg, "/memories")).json()) as Memory[];
-}
-export async function deleteMemory(cfg: ApiConfig, id: string): Promise<void> {
-  await call(cfg, `/memories/${encodeURIComponent(id)}`, { method: "DELETE" });
-}
-export async function deleteAllMemories(cfg: ApiConfig): Promise<number> {
-  return ((await (await call(cfg, "/memories", { method: "DELETE" })).json()) as { deleted: number }).deleted;
-}
 export async function clearSession(cfg: ApiConfig, sessionId: string): Promise<void> {
   await call(cfg, `/chat/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 }
@@ -134,13 +125,13 @@ export async function fetchContent(cfg: ApiConfig): Promise<ContentResponse> {
 }
 
 /** Demo-only auto login (backend must run with DEMO_MODE=true). Not used by a real Grovator integration. */
-export async function demoSession(baseUrl: string, role: "student" | "teacher"): Promise<{ token: string; role: string; name: string }> {
+export async function demoSession(baseUrl: string): Promise<{ token: string; name: string }> {
   let res: Response;
   try {
-    res = await fetch(`${baseUrl}/demo/session`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
+    res = await fetch(`${baseUrl}/demo/session`, { method: "POST" });
   } catch {
     throw new ApiError("Can't reach the assistant API. Is the backend running?", 0);
   }
   if (!res.ok) throw new ApiError("Demo login is not enabled on the backend (set DEMO_MODE=true).", res.status);
-  return (await res.json()) as { token: string; role: string; name: string };
+  return (await res.json()) as { token: string; name: string };
 }

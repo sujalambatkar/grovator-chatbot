@@ -15,8 +15,16 @@ ON = dict(enable_semantic_cache=False, enable_router_shortcut=True, lazy_summary
           rate_limit_user_per_min=1000, rate_limit_ip_per_min=1000)
 
 
-def auth(role="student", user="alice", **kw):
-    return {"Authorization": f"Bearer {make_token(role, sub=user, **kw)}"}
+def auth(user="alice", **kw):
+    return {"Authorization": f"Bearer {make_token(sub=user, **kw)}"}
+
+
+def feedback_counts(client) -> dict:
+    """Today's feedback counters for org1, as the usage tracker keeps them in Redis."""
+    from app.core.usage import _day
+    agg = client.portal.call(client.app.state.service.tracker.r.hgetall, f"grovator:usage:agg:org1:{_day()}")
+    return {"up": int(agg.get("fb_up", 0)), "down": int(agg.get("fb_down", 0)),
+            "down_reasons": {k[9:]: int(v) for k, v in agg.items() if k.startswith("fbreason_")}}
 
 
 @pytest.fixture
@@ -48,22 +56,22 @@ def test_feedback_roundtrip_and_aggregates(client):
     assert client.post("/chat/feedback", json={"request_id": rid, "rating": "up"}, headers=auth()).status_code == 204
     rid2 = ask(client)["request_id"]
     assert client.post("/chat/feedback", json={"request_id": rid2, "rating": "down", "reason": "unclear"}, headers=auth()).status_code == 204
-    sm = client.get("/admin/chatbot/usage", headers=auth("admin", "a1")).json()["feedback"]
-    assert sm["up"] == 1 and sm["down"] == 1 and sm["satisfaction"] == 0.5 and sm["down_reasons"] == {"unclear": 1}
+    sm = feedback_counts(client)
+    assert sm["up"] == 1 and sm["down"] == 1 and sm["down_reasons"] == {"unclear": 1}
 
 
 def test_changing_a_rating_adjusts_counters_instead_of_double_counting(client):
     rid = ask(client)["request_id"]
     for rating in ("up", "up", "down", "up"):
         assert client.post("/chat/feedback", json={"request_id": rid, "rating": rating}, headers=auth()).status_code == 204
-    fb = client.get("/admin/chatbot/usage", headers=auth("admin", "a1")).json()["feedback"]
+    fb = feedback_counts(client)
     assert (fb["up"], fb["down"]) == (1, 0)
 
 
 def fb(client, rid, rating, reason=None, **kw):
     body = {"request_id": rid, "rating": rating, **({"reason": reason} if reason else {})}
     assert client.post("/chat/feedback", json=body, headers=auth(**kw)).status_code == 204
-    return client.get("/admin/chatbot/usage", headers=auth("admin", "a1")).json()["feedback"]
+    return feedback_counts(client)
 
 
 def test_reason_sent_after_the_thumbs_down_is_recorded(client):
@@ -90,7 +98,7 @@ def test_only_the_owner_can_rate_a_request(client):
     rid = ask(client, user="alice")["request_id"]
     assert client.post("/chat/feedback", json={"request_id": rid, "rating": "down"}, headers=auth(user="bob")).status_code == 404
     assert client.post("/chat/feedback", json={"request_id": rid, "rating": "down"}, headers=auth(user="alice", org_id="org2")).status_code == 404
-    fb = client.get("/admin/chatbot/usage", headers=auth("admin", "a1")).json()["feedback"]
+    fb = feedback_counts(client)
     assert (fb["up"], fb["down"]) == (0, 0)  # the attempts changed nothing
 
 

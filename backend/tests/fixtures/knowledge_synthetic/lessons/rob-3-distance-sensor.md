@@ -2,7 +2,6 @@
 title: "Robotics Lesson 3: Distance Sensor"
 category: lessons
 order: 23
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Use the distance sensor so the robot stops before it hits a wall. This is the Wall Stopper program.

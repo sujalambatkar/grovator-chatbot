@@ -6,7 +6,7 @@ from app.rag.ingest import ingest
 from app.rag.retriever import HybridRetriever
 from app.rag.store import KnowledgeStore, make_client
 from knowledge.loader import validate
-from tests.conftest import FakeLLM, all_llm_calls
+from tests.conftest import FakeLLM
 from tests.test_appkb import GENERIC, GENERIC_DIR
 from tests.test_hardware import REAL, build, turn
 

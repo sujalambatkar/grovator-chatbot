@@ -13,7 +13,6 @@ NO_INFO_REPLY = (
     "I don't have that detail yet. Please check your kit documentation or ask your teacher."
 )
 
-FALLBACK_NOTE = "Keep the answer under 80 words."
 
 ROUTER_SYSTEM = (
     "Classify the latest message from a student using Grovator kits (IoT, sensors, kits, wiring, block code, applications).\n"
@@ -35,20 +34,7 @@ OFF_TOPIC_REPLY = (
     "I can only help with Grovator topics: sensors, kits, wiring, block code and applications. What would you like to know?"
 )
 UNSAFE_REPLY = "Sorry, I can't help with that. I can help with sensors, kits, wiring, block code and applications."
-MY_DATA_REPLY = (
-    "I can't look up marks, reports or student details yet. "
-    "Please open the Reports section in Grovator or ask your teacher."
-)
 SMALLTALK_FALLBACK = "Hi! I'm the Grovator Assistant. Ask me how to connect a sensor or module to the Grovator ESP32 IoT Gateway."
-
-EXTRACT_SYSTEM = (
-    "Extract durable facts about the USER worth remembering across future Grovator chats: preferred answer style, "
-    "the kit or subject they are working on, a long-term goal, skill level. Only what the user said about "
-    "themselves. NEVER the question or task they are asking right now, and nothing one-off. Max 3, each under "
-    "12 words, third person, plain statements. Never include names, contact details, passwords, IDs, health or "
-    "family details. Most messages have none: return an empty list.\n"
-    'Return JSON: {"memories":[{"text":"","type":"preference|context|goal|skill"}]}'
-)
 
 # ---- Guardrail refusal templates (fixed text; no LLM involved) ----
 PRIVILEGE_REPLY = "I can only show what your own Grovator account is allowed to see."
@@ -66,18 +52,6 @@ SELF_HARM_REPLY = (
 GARBAGE_REPLY = "I didn't understand that. Could you ask your question in a different way?"
 BUDGET_REPLY = "You've reached today's chat limit. Please come back tomorrow, or ask your teacher for help."
 IDENTITY_REPLY = "I'm the Grovator Assistant, an AI helper for the Grovator platform."
-TOOL_FAIL_REPLY = (
-    "I couldn't find that in the data you can access. Please check the name and try again."
-)
-
-TOOL_PLAN_SYSTEM = (
-    "Pick ONE read-only tool for the user's request. Fill args using only words from the message; "
-    "never invent ids. If none fits return {\"tool\":\"none\"}.\n"
-    "Tools: list_my_batches {}; get_batch_summary {batch}; get_student_report {student, subject?}; "
-    "get_schedule {batch?}. student is a name, or \"me\" for the user's own report.\n"
-    'Return JSON: {"tool":"","args":{}}'
-)
-
 HOW_ARE_YOU_REPLY = "I'm doing well, thanks for asking! I can help with the Grovator gateway: its sensors, modules and wiring. What would you like to know?"
 WHO_ARE_YOU_REPLY = "I'm the Grovator Assistant, an AI helper for the Grovator platform. Ask me how to connect a sensor or module to the gateway."
 REDIRECT_REPLY = "Thanks for chatting! I can only help with the Grovator gateway: its sensors, modules and wiring. What would you like to know?"

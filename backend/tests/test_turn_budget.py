@@ -117,6 +117,8 @@ async def test_an_invented_pin_without_room_for_a_retry_loses_only_its_sentence(
 
 def test_the_estimate_matches_the_measured_claude_counts():
     """30 Nov live: a prompt tiktoken counts as 756 was billed 1,269 by Haiku; the estimate must not be lower than the bill."""
-    assert B.factor_for("anthropic", 0.0) >= 1.73   # the highest ratio measured live (30 Nov)
-    assert B.factor_for("groq", 0.0) <= 1.1 and B.factor_for("anthropic", 1.5) == 1.5
-    assert 756 * B.factor_for("anthropic", 0.0) >= 1269
+    from app.config import Settings
+    default = Settings.model_fields["token_estimate_factor"].default
+    assert default >= 1.73                           # the highest ratio measured live (30 Nov)
+    assert 756 * default >= 1269
+    assert B.TurnBudget(Settings(token_estimate_factor=1.5)).f == 1.5

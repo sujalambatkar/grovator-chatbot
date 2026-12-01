@@ -2,7 +2,6 @@
 title: "Blocks: Events"
 category: blocks
 order: 31
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What events blocks do
 Events blocks are yellow. Every program starts with an Events block, because it tells the computer when to begin. Blocks that are not under an Events block never run.

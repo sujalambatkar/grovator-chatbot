@@ -1,11 +1,11 @@
 """Demo features: shared content catalog, page-aware answers, per-answer token accounting, demo login."""
+import time
 from pathlib import Path
 
 import fakeredis.aioredis
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from qdrant_client import AsyncQdrantClient
 
 from app.chat.cache import SemanticCache
 from app.chat.service import ChatService
@@ -14,9 +14,7 @@ from app.content.catalog import ContentCatalog
 from app.core.abuse import TokenBudget
 from app.core.usage import UsageTracker
 from app.main import create_app
-from app.memory.long_term import MemoryManager, MemoryStore
 from app.memory.session import SessionStore
-from app.tools.mock_adapter import MockAdapter
 from tests.conftest import FakeLLM, make_principal, make_token
 
 ON = dict(enable_semantic_cache=True, enable_router_shortcut=True, lazy_summary=True, enable_compression=True, usage_log_dir="")
@@ -24,15 +22,14 @@ TEMP_PAGE = "lessons/iot-2-temperature-sensor.md"
 LINE_PAGE = "lessons/rob-4-line-following.md"
 TEMP_REPLY = ("Plug the temperature sensor into port 1 and check the port number in your blocks matches. "
               "Add display text and drop the temperature value block into it, then press Run.")
-STU, TEA = make_principal("student", user_id="s1"), make_principal("teacher", user_id="t1")
+STU = make_principal(user_id="s1")
 CATALOG = ContentCatalog(Path(Settings().knowledge_dir))
 
 
 def build(retriever, llm, **over):
     s = Settings(**{**ON, **over})
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    mm = MemoryManager(MemoryStore(AsyncQdrantClient(location=":memory:"), "m"), llm, s)
-    return ChatService(llm, retriever, SessionStore(redis, 600), s, mm, TokenBudget(redis, 10**9, 10**9), MockAdapter(),
+    return ChatService(llm, retriever, SessionStore(redis, 600), s, TokenBudget(redis, 10**9, 10**9),
                        cache=SemanticCache(redis, s), tracker=UsageTracker(redis, ""), catalog=CATALOG)
 
 
@@ -52,15 +49,10 @@ def test_catalog_is_complete_and_ordered():
     assert all(d.body and d.tokens > 0 for d in docs)
 
 
-def test_catalog_visibility_matches_role_and_hides_without_revealing():
-    stu = {d.source for d in CATALOG.visible(STU)}
-    tea = {d.source for d in CATALOG.visible(TEA)}
-    assert "tools/class-dashboard.md" not in stu and "tools/class-dashboard.md" in tea
-    assert "admin/school-administration.md" not in tea
-    assert CATALOG.get(STU, "tools/class-dashboard.md") is None            # hidden
-    assert CATALOG.get(STU, "no/such/page.md") is None                     # unknown: identical to hidden
+def test_catalog_finds_a_page_and_returns_none_for_an_unknown_one():
+    assert CATALOG.get(STU, "no/such/page.md") is None
     assert CATALOG.get(STU, TEMP_PAGE).title == "IoT Lesson 2: Temperature Sensor"
-    assert CATALOG.total_tokens(STU) < CATALOG.total_tokens(TEA) and CATALOG.total_tokens(STU) > 5000
+    assert CATALOG.total_tokens(STU) > 5000
 
 
 @pytest.fixture
@@ -70,8 +62,8 @@ def client(retriever):
         yield c
 
 
-def auth(role="student", user="s1"):
-    return {"Authorization": f"Bearer {make_token(role, sub=user)}"}
+def auth(user="s1"):
+    return {"Authorization": f"Bearer {make_token(sub=user)}"}
 
 
 def test_content_endpoint_serves_what_the_user_may_read(client):
@@ -79,21 +71,16 @@ def test_content_endpoint_serves_what_the_user_may_read(client):
     stu = client.get("/content", headers=auth()).json()
     assert {"courses", "lessons", "blocks", "tools"} <= set(stu["categories"])
     sources = {d["source"] for d in stu["docs"]}
-    assert TEMP_PAGE in sources and "tools/class-dashboard.md" not in sources
+    assert TEMP_PAGE in sources
     assert all(d["body"] for d in stu["docs"])
-    tea = {d["source"] for d in client.get("/content", headers=auth("teacher", "t1")).json()["docs"]}
-    assert "tools/class-dashboard.md" in tea
 
 
 # ------------------------------------------------------------------ page-aware answers
-async def test_hidden_or_unknown_page_is_ignored_not_trusted(retriever):
+async def test_an_unknown_page_is_ignored_not_trusted(retriever):
     llm = FakeLLM(TEMP_REPLY)
     svc = build(retriever, llm, enable_semantic_cache=False)
-    for page in ("tools/class-dashboard.md", "no/such/page.md"):                          # teacher-only / nonexistent
-        d = await turn(svc, STU, "explain this page", f"sess-hid-{abs(hash(page)) % 10**6}", page)
-        assert "Class Dashboard" not in " ".join(d["sources"])
-        assert all("Class Dashboard" not in m["content"] for call in llm.calls for m in call)  # never reached the model
-        assert d["naive_tokens"] > 5000
+    d = await turn(svc, STU, "explain this page", "sess-hid-0001", "no/such/page.md")
+    assert not any("no/such/page" in s for s in d["sources"]) and d["naive_tokens"] > 5000
 
 
 @pytest.mark.parametrize("page", ["../etc/passwd x", "a b", "x" * 121, "<script>"])
@@ -117,7 +104,7 @@ async def test_each_answer_reports_its_tokens_and_the_naive_estimate(retriever):
 async def test_cache_hit_costs_zero_tokens_but_still_reports_the_naive_cost(retriever):
     svc = build(retriever, FakeLLM(TEMP_REPLY))
     await turn(svc, STU, "How do I read the temperature sensor?", "sess-ch-0001", TEMP_PAGE)
-    hit = await turn(svc, make_principal("student", user_id="s2"), "How do I read the temperature sensor?", "sess-ch-0002", TEMP_PAGE)
+    hit = await turn(svc, make_principal(user_id="s2"), "How do I read the temperature sensor?", "sess-ch-0002", TEMP_PAGE)
     assert hit["cache_hit"] and hit["tokens_total"] == 0 and hit["naive_tokens"] > 5000
 
 
@@ -129,24 +116,22 @@ def test_chat_response_exposes_token_fields(client):
 # ------------------------------------------------------------------ demo login
 def test_demo_login_is_off_by_default(retriever):
     with TestClient(create_app(llm=FakeLLM(), retriever=retriever, settings=Settings(**ON))) as c:
-        assert c.post("/demo/session", json={"role": "student"}).status_code == 404
+        assert c.post("/demo/session").status_code == 404
 
 
-@pytest.mark.parametrize("role,user", [("student", "s1"), ("teacher", "t1")])
-def test_demo_login_issues_a_working_token(retriever, role, user):
+def test_demo_login_issues_a_working_student_token(retriever):
     s = Settings(**ON, demo_mode=True)
     with TestClient(create_app(llm=FakeLLM(TEMP_REPLY), retriever=retriever, settings=s)) as c:
-        body = c.post("/demo/session", json={"role": role}).json()
+        body = c.post("/demo/session").json()
         claims = jwt.decode(body["token"], s.jwt_secret, algorithms=[s.jwt_algorithm])
-        assert claims["role"] == role and claims["sub"] == user and claims["exp"] > claims["exp"] - 1
+        assert claims["sub"] == "s1" and "role" not in claims and claims["exp"] > time.time()
         r = c.post("/chat", json={"message": "How do I read the temperature sensor?"}, headers={"Authorization": f"Bearer {body['token']}"})
         assert r.status_code == 200
-        assert c.post("/demo/session", json={"role": "superadmin"}).status_code == 422   # only the two demo roles
 
 
 def test_demo_mode_cannot_ship_to_production(retriever):
     from app.config import production_problems
-    prod = dict(environment="production", jwt_secret="x" * 40, groq_api_key="k", platform_adapter="none",
+    prod = dict(environment="production", jwt_secret="x" * 40, anthropic_api_key="k",
                 redis_url="redis://r", qdrant_url="http://q", cors_origins="https://app.example")
     assert production_problems(Settings(**prod)) == []
     assert any("DEMO_MODE" in p for p in production_problems(Settings(**prod, demo_mode=True)))

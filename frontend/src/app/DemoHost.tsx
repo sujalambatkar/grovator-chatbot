@@ -6,7 +6,6 @@ import { ApiError, demoSession, fetchContent } from "@/lib/api";
 import type { ContentDoc, ContentResponse } from "@/lib/types";
 
 const API_URL = (process.env.NEXT_PUBLIC_CHATBOT_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
-const ROLE = "student" as const; // the demo always runs as a student; access control is enforced by the server
 const DEFAULT_PAGE = ""; // the first application page, else the first device page
 
 // Suggestions come from the server per page (doc.suggestions): only questions answered by pre-written answers, so clicking one costs 0 tokens.
@@ -24,7 +23,7 @@ export function DemoHost() {
     setContent(null); setError(null);
     (async () => {
       try {
-        const s = await demoSession(API_URL, ROLE);
+        const s = await demoSession(API_URL);
         if (cancelled) return;
         tokenRef.current = s.token;
         const c = await fetchContent({ baseUrl: API_URL, getToken });
@@ -98,7 +97,7 @@ export function DemoHost() {
 
       {content && doc && (
         <ChatWidget apiUrl={API_URL} getToken={getToken} storageKey="demo-student" pageId={doc.source}
-          suggestions={doc.suggestions?.length ? doc.suggestions : GENERIC} showMemory={false} showTokenMeter defaultOpen
+          suggestions={doc.suggestions?.length ? doc.suggestions : GENERIC} showTokenMeter defaultOpen
           title="Grovator Assistant" />
       )}
     </div>

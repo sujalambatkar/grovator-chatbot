@@ -2,7 +2,6 @@
 title: "Robotics Lesson 1: Meet Your Robot"
 category: lessons
 order: 21
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Assemble the robot, power it on and make it move for the first time.

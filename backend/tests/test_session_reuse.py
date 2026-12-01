@@ -119,19 +119,3 @@ async def test_remembered_answers_are_capped(retriever):  # noqa: F811
         await turn(svc, f"what is the number {i} in science", "reuse-aaa9")
     st = await svc.sessions.get(svc_user(), "reuse-aaa9")
     assert 0 < len(st.answers) <= 20
-
-
-@pytest.mark.asyncio
-async def test_student_data_answers_are_never_remembered(retriever):  # noqa: F811
-    """A my_data / tool answer holds a student's marks: it must not be copied into the session's answer memory."""
-    from app.chat.service import ChatService
-    ev_tool = {"tokens_total": 40, "answer": "Aarav scored 82%", "tool": "get_student_report", "intent": "my_data"}
-    svc = build(retriever, FakeLLM("x"), **GENERIC)
-    await ChatService._remember_answer(svc, svc_principal(), "reuse-aaa10", "aarav report", ev_tool)
-    st = await svc.sessions.get(svc_user(), "reuse-aaa10")
-    assert st.answers == {}
-
-
-def svc_principal():
-    from tests.test_hardware import STU
-    return STU

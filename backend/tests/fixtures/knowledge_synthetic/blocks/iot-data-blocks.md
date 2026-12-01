@@ -2,7 +2,6 @@
 title: "Blocks: IoT Data"
 category: blocks
 order: 37
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What IoT data blocks do
 IoT data blocks are teal. They connect your kit to the Grovator dashboard.

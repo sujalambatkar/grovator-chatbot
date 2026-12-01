@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, deleteMemory, listMemories, sendFeedback, streamChat, type ApiConfig } from "../api";
+import { ApiError, sendFeedback, streamChat, type ApiConfig } from "../api";
 
 const cfg: ApiConfig = { baseUrl: "http://api.test", getToken: () => "TOKEN123" };
 const enc = new TextEncoder();
@@ -91,17 +91,12 @@ describe("streamChat", () => {
   });
 });
 
-describe("memory + feedback calls", () => {
-  it("uses the right verbs/paths and URL-encodes ids", async () => {
-    const spy = vi.fn().mockImplementation(() => Promise.resolve(new Response("[]", { status: 200 })));
+describe("feedback call", () => {
+  it("posts the rating and reason to the feedback endpoint", async () => {
+    const spy = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal("fetch", spy);
-    await listMemories(cfg);
-    await deleteMemory(cfg, "a/b c");
     await sendFeedback(cfg, "f".repeat(32), "down", "unclear");
     const calls = spy.mock.calls.map(([u, i]) => [u, i?.method ?? "GET", i?.body]);
-    expect(calls[0]).toEqual(["http://api.test/memories", "GET", undefined]);
-    expect(calls[1]).toEqual(["http://api.test/memories/a%2Fb%20c", "DELETE", undefined]);
-    expect(calls[2]![0]).toBe("http://api.test/chat/feedback");
-    expect(JSON.parse(calls[2]![2] as string)).toEqual({ request_id: "f".repeat(32), rating: "down", reason: "unclear" });
+    expect(calls[0]).toEqual(["http://api.test/chat/feedback", "POST", JSON.stringify({ request_id: "f".repeat(32), rating: "down", reason: "unclear" })]);
   });
 });

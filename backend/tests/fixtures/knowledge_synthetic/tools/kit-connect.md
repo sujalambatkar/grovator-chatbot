@@ -2,7 +2,6 @@
 title: "Tool: Connect Kit"
 category: tools
 order: 43
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What it is
 Connect Kit links your computer to the IoT or Robotics kit over USB.

@@ -8,7 +8,6 @@ files are the source of truth: edit them, not this script. A sensor file that ha
 is never overwritten.
 """
 import json
-import re
 from pathlib import Path
 
 import yaml

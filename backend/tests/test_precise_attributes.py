@@ -4,7 +4,7 @@
 import pytest
 
 from tests.conftest import FakeLLM
-from tests.test_appkb import GENERIC, build, turn
+from tests.test_appkb import GENERIC, build
 from tests.test_generic_kb import retriever  # noqa: F401  (fixture)
 from tests.test_template_gating import route
 

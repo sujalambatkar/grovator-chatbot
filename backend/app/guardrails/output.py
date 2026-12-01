@@ -93,7 +93,7 @@ def _secret_shingles(prompt: str) -> set[tuple[str, ...]]:
 def check_output(
     answer: str, *, source_text: str, secrets: list[str] | None = None, strict_numbers: bool = False,
     numbers_source: str | None = None,
-    min_support: float = 0.35, prompts: tuple[str, ...] = (P.ANSWER_SYSTEM, P.GENERAL_SYSTEM, P.ROUTER_SYSTEM, P.SUMMARY_SYSTEM, P.EXTRACT_SYSTEM),
+    min_support: float = 0.35, prompts: tuple[str, ...] = (P.ANSWER_SYSTEM, P.GENERAL_SYSTEM, P.ROUTER_SYSTEM, P.SUMMARY_SYSTEM),
 ) -> OutputVerdict:
     text = tidy(answer)
     if not text:

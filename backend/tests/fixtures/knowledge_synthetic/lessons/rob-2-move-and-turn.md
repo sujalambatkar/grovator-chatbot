@@ -2,7 +2,6 @@
 title: "Robotics Lesson 2: Move and Turn"
 category: lessons
 order: 22
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Use move and turn blocks with a repeat loop to drive the robot in a square.

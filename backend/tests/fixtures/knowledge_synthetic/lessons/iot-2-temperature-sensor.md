@@ -2,7 +2,6 @@
 title: "IoT Lesson 2: Temperature Sensor"
 category: lessons
 order: 12
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Read the temperature sensor and show the value on the display.

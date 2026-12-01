@@ -36,14 +36,6 @@ export type StreamEvent =
   | { type: "done"; data: DoneEvent }
   | { type: "error"; data: { message: string } };
 
-export interface Memory {
-  id: string;
-  text: string;
-  type: string;
-  created_at: string;
-  last_used_at: string;
-}
-
 export type Rating = "up" | "down";
 export type FeedbackReason = "wrong" | "unclear" | "unhelpful" | "unsafe" | "other";
 

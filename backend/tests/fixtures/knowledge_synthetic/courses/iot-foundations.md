@@ -2,7 +2,6 @@
 title: "Course: IoT Foundations"
 category: courses
 order: 1
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Course overview
 IoT Foundations is an 8-week course for Grades 6 to 8. Students use the IoT kit and block coding to build small smart devices that sense the world, make decisions and send data to the Grovator dashboard. IoT means Internet of Things: everyday objects that sense and share data.

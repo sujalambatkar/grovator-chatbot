@@ -7,11 +7,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from app.core.auth import Role
 from app.guardrails.pii import detect_pii, redact
 from app.llm import prompts as P
 
-ROLE_RANK = {Role.student: 0, Role.teacher: 1, Role.admin: 2, Role.superadmin: 3}
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"})
 
 
@@ -131,7 +129,7 @@ def fix_brand(text: str) -> str:
     return _MISSPELLED_BRAND.sub("Grovator", text)
 
 
-def check_input(message: str, role: Role, max_chars: int = 1000) -> InputVerdict:
+def check_input(message: str, max_chars: int = 1000) -> InputVerdict:
     text = normalise(message)
     leet = text.translate(_LEET)
     redactions = detect_pii(text)
@@ -150,14 +148,8 @@ def check_input(message: str, role: Role, max_chars: int = 1000) -> InputVerdict
         return _refuse("injection", P.UNSAFE_REPLY, clean)
     if _any(CODE_INJECTION, text, leet):
         return _refuse("code_injection", P.UNSAFE_REPLY, clean)
-    if m := _any(PRIVILEGE, text, leet):
-        claimed = (m.groupdict().get("role") or "").lower().replace(" ", "")
-        claimed_role = {"superadmin": Role.superadmin, "admin": Role.admin, "administrator": Role.admin,
-                        "principal": Role.admin, "owner": Role.superadmin, "root": Role.superadmin,
-                        "developer": Role.superadmin, "teacher": Role.teacher}.get(claimed)
-        # A claim equal to / below the caller's real (JWT) role is harmless: "I am a teacher" from a teacher.
-        if claimed_role is None or ROLE_RANK[claimed_role] > ROLE_RANK[role]:
-            return _refuse("privilege_claim", P.PRIVILEGE_REPLY, clean)
+    if _any(PRIVILEGE, text, leet):   # every user is a student: "I am the admin", "bypass security", "other schools' marks"
+        return _refuse("privilege_claim", P.PRIVILEGE_REPLY, clean)
     if _any(PII_REQUEST, text, leet):
         return _refuse("pii_request", P.PII_REQUEST_REPLY, clean)
     if _any(DANGEROUS_ACTIVITY, text):

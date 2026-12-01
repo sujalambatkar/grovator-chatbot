@@ -11,11 +11,10 @@ editing or extending the file changes what the chatbot knows. What this module a
 """
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-ALL_ROLES = ["student", "teacher", "admin", "superadmin"]
 _ACRONYMS = {"ir", "ldr", "lcd", "i2c", "dc", "led", "uart", "gpio", "usb", "esp32", "dht11", "io", "iot"}
 _GENERIC = {"sensor", "module", "device", "motor", "i2c", "uart", "the", "and", "unit", "detection"}
 _INTERFACE_TOKENS = {  # words that tie a wiring rule to one interface, so a device page lists only the rules that apply
@@ -30,7 +29,6 @@ class HwDoc:
     category: str
     order: int
     body: str
-    role_visibility: list[str] = field(default_factory=lambda: list(ALL_ROLES))
 
 
 def pretty(key: str) -> str:
@@ -260,14 +258,6 @@ class Gateway:
         return out
 
     # ------------------------------------------------------------------ what the dataset does not say (for the report/tests)
-    def gaps(self) -> list[str]:
-        g = []
-        if not any("kit" in k.lower() for k in self.data):
-            g.append("No separate kit records: the only product is the gateway, so there are no kit-to-kit comparisons or kit contents.")
-        for k, d in self.devices.items():
-            if self.interface_key(k, d) is None:
-                g.append(f"{k}: interface '{d.get('interface')}' has no interface record")
-        return g
 
 
 @lru_cache(maxsize=4)

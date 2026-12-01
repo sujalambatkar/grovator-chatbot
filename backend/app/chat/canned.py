@@ -50,14 +50,6 @@ class CannedAnswers:
     def _title(self, key: str) -> str:
         return f"{pretty(key)}: Connection Guide"
 
-    def _where(self, key: str) -> str:
-        """One line: where this device connects on the gateway."""
-        dev = self.gw.devices[key]
-        if "pins" in dev:
-            return "It connects with " + ", ".join(f"{p} to {t}" for p, t in dev["pins"].items()) + "."
-        if "signal" in dev:
-            return f"Its {dev['signal']} signal pin goes to {dev.get('connect_to', 'the gateway')}."
-        return f"It connects to the {dev.get('connect_to', 'gateway')}."
 
     def what(self, key: str) -> CannedAnswer | None:
         concept = self.gw.concept_for(key)

@@ -11,7 +11,6 @@ from pathlib import Path
 import fakeredis.aioredis
 import pytest
 import pytest_asyncio
-from qdrant_client import AsyncQdrantClient
 
 from app.chat.cache import SemanticCache
 from app.chat.service import ChatService
@@ -20,13 +19,11 @@ from app.content.catalog import ContentCatalog
 from app.core.abuse import TokenBudget
 from app.core.usage import UsageTracker
 from app.guardrails.output import unsupported_pins
-from app.memory.long_term import MemoryManager, MemoryStore
 from app.memory.session import SessionStore
 from app.rag.hardware import Gateway, load_gateway, load_hw_docs, pretty
 from app.rag.ingest import ingest, load_documents
 from app.rag.retriever import HybridRetriever
 from app.rag.store import KnowledgeStore, make_client
-from app.tools.mock_adapter import MockAdapter
 from tests.conftest import FakeLLM, make_principal
 
 REAL = Path(__file__).resolve().parent.parent / "knowledge_src"
@@ -34,7 +31,7 @@ JSON_PATH = next(REAL.rglob("*.json"))
 DATA = json.loads(JSON_PATH.read_text())
 GW = load_gateway(str(JSON_PATH))
 DEVICES = GW.devices  # the gateway dataset minus devices that backend/knowledge/sensors replaces (pulse oximeter)
-STU = make_principal("student", user_id="s1")
+STU = make_principal(user_id="s1")
 ON = dict(enable_semantic_cache=True, enable_router_shortcut=True, lazy_summary=True, enable_compression=True, enable_canned=False,
           usage_log_dir="", knowledge_dir=str(REAL))
 
@@ -49,8 +46,7 @@ async def real_retriever():
 def build(retriever, llm, **over):
     s = Settings(**{**ON, **over})
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    mm = MemoryManager(MemoryStore(AsyncQdrantClient(location=":memory:"), "m"), llm, s)
-    return ChatService(llm, retriever, SessionStore(redis, 600), s, mm, TokenBudget(redis, 10**9, 10**9), MockAdapter(),
+    return ChatService(llm, retriever, SessionStore(redis, 600), s, TokenBudget(redis, 10**9, 10**9),
                        cache=SemanticCache(redis, s), tracker=UsageTracker(redis, ""), catalog=ContentCatalog(REAL))
 
 
@@ -445,8 +441,7 @@ def _shared_service(real_retriever, llm):
     """Two students, same school, one shared cache (as in production)."""
     s = Settings(**ON)
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    mm = MemoryManager(MemoryStore(AsyncQdrantClient(location=":memory:"), "m"), llm, s)
-    return ChatService(llm, real_retriever, SessionStore(redis, 600), s, mm, TokenBudget(redis, 10**9, 10**9), MockAdapter(),
+    return ChatService(llm, real_retriever, SessionStore(redis, 600), s, TokenBudget(redis, 10**9, 10**9),
                        cache=SemanticCache(redis, s), tracker=UsageTracker(redis, ""), catalog=ContentCatalog(REAL))
 
 
@@ -455,7 +450,7 @@ async def test_the_same_follow_up_about_the_same_sensor_is_answered_once(real_re
     fix = "If it still fails after checking the labels, record and voltage, check the datasheet or ask the teacher."
     llm = FakeLLM(SENSOR_REPLY)
     svc = _shared_service(real_retriever, llm)
-    a, b = make_principal("student", user_id="a1"), make_principal("student", user_id="b2")
+    a, b = make_principal(user_id="a1"), make_principal(user_id="b2")
     assert (await turn(svc, "How do I connect an ultrasonic sensor?", "hw-sess-21", p=a))["grounded"]
     llm.reply = fix
     d1 = await turn(svc, "What if it is not working?", "hw-sess-21", p=a)

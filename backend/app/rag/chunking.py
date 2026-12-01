@@ -17,9 +17,7 @@ class Chunk:
     title: str
     source: str
     summary: str
-    role_visibility: list[str]
     org_id: str = "*"
-    school_id: str = "*"
     updated_at: str = ""
     extra: dict = field(default_factory=dict)
 
@@ -29,9 +27,7 @@ class Chunk:
             "title": self.title,
             "source": self.source,
             "summary": self.summary,
-            "role_visibility": self.role_visibility,
             "org_id": self.org_id,
-            "school_id": self.school_id,
             "updated_at": self.updated_at,
             **self.extra,  # index metadata: type, application, sensor, topic
         }
@@ -63,8 +59,8 @@ def _sections(body: str) -> list[tuple[str, str]]:
 
 
 def chunk_document(
-    body: str, *, title: str, source: str, role_visibility: list[str],
-    org_id: str = "*", school_id: str = "*", updated_at: str = "",
+    body: str, *, title: str, source: str,
+    org_id: str = "*", updated_at: str = "",
 ) -> list[Chunk]:
     chunks: list[Chunk] = []
 
@@ -75,7 +71,7 @@ def chunk_document(
         cid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source}#{len(chunks)}"))
         chunks.append(Chunk(
             id=cid, text=full, title=title, source=source, summary=(prefix + sents[0])[:160],
-            role_visibility=role_visibility, org_id=org_id, school_id=school_id, updated_at=updated_at,
+            org_id=org_id, updated_at=updated_at,
         ))
 
     for heading, text in _sections(body):

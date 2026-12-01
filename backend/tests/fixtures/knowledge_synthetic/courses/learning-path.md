@@ -2,7 +2,6 @@
 title: "Learning Path: Lesson Order"
 category: courses
 order: 3
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # How the courses are ordered
 Each course is a sequence of modules, and each module builds on the one before it, so do them in order. Lessons are the main steps. Activities are short practice tasks between lessons. Each course ends with a final project or challenge.

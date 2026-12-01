@@ -1,7 +1,6 @@
 """Task 2: ONE source of truth for the ESP32 kit wiring. The gateway dataset (knowledge_src/hardware/*.json) is confirmed; the sensor YAML
 records carry exactly its pins, plus only what it lacks (example program names). No 3.3V/5V choice is invented: "verify the module voltage"."""
 import json
-import re
 from pathlib import Path
 
 import pytest

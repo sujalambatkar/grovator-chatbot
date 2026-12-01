@@ -2,7 +2,6 @@
 title: "Blocks: Control (loops and conditions)"
 category: blocks
 order: 34
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What control blocks do
 Control blocks are orange. They decide when and how often other blocks run.

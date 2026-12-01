@@ -2,7 +2,6 @@
 title: "Sample Block Programs"
 category: blocks
 order: 38
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Blink LED (IoT)
 when green flag clicked, forever, set LED on, wait 1 seconds, set LED off, wait 1 seconds. The LED blinks once a second. Try it in IoT Lesson 3.

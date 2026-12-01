@@ -2,7 +2,6 @@
 title: "IoT Lesson 4: Send Data to the Dashboard"
 category: lessons
 order: 14
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Send the temperature to the Grovator dashboard and read the live graph.

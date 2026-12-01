@@ -1,6 +1,6 @@
 """`python -m eval.run` : pass/fail table for the application assistant (eval/questions.yaml).
 
-  python -m eval.run                     # live: real LLM for the questions that need one (uses your Groq/Gemini quota)
+  python -m eval.run                     # live: real LLM for the questions that need one (uses your Anthropic quota)
   python -m eval.run --offline           # only the `det: true` questions, no LLM at all (free, deterministic)
   python -m eval.run --only wire-1,gap-1 --pace 8
 
@@ -22,23 +22,20 @@ BACK = ROOT / "backend"
 sys.path.insert(0, str(BACK))
 
 import fakeredis.aioredis  # noqa: E402
-from qdrant_client import AsyncQdrantClient  # noqa: E402
 
 from app.chat.cache import SemanticCache  # noqa: E402
 from app.chat.service import ChatService  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.core.abuse import TokenBudget  # noqa: E402
-from app.core.auth import Principal, Role  # noqa: E402
+from app.core.auth import Principal  # noqa: E402
 from app.core.usage import UsageTracker  # noqa: E402
 from app.llm.llm_client import LLMError, make_llm  # noqa: E402
-from app.memory.long_term import MemoryManager, MemoryStore  # noqa: E402
 from app.memory.session import SessionStore  # noqa: E402
 from app.rag.ingest import ingest  # noqa: E402
 from app.rag.retriever import HybridRetriever  # noqa: E402
 from app.rag.store import KnowledgeStore, make_client  # noqa: E402
-from app.tools.mock_adapter import MockAdapter  # noqa: E402
 
-STUDENT = Principal(user_id="eval-student", role=Role.student, org_id="org1", school_id="sch1", batch_ids=["b1"])
+STUDENT = Principal(user_id="eval-student", org_id="org1")
 
 
 class NoLLM:
@@ -131,8 +128,7 @@ async def main() -> int:
     results = []
     for q in items:
         redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-        mm = MemoryManager(MemoryStore(AsyncQdrantClient(location=":memory:"), "m"), llm, s)
-        svc = ChatService(llm, r, SessionStore(redis, 600), s, mm, TokenBudget(redis, 10**9, 10**9), MockAdapter(),
+        svc = ChatService(llm, r, SessionStore(redis, 600), s, TokenBudget(redis, 10**9, 10**9),
                           cache=SemanticCache(redis, s), tracker=UsageTracker(redis, ""))
         sid, done, before, t0 = f"eval-{q['id']}", {}, 0, time.perf_counter()
         try:

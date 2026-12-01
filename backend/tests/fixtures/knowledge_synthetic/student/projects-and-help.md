@@ -1,6 +1,5 @@
 ---
 title: Projects, Progress and Getting Help
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # My Projects
 Every program you build is saved in My Projects. Open it to continue, rename it or delete it. Deleted projects cannot be brought back, so ask your teacher before deleting.

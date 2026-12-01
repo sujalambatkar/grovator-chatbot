@@ -14,7 +14,6 @@ from knowledge.loader import Knowledge
 
 HEALTH_NOTE = ("Remember: this is a learning project, not a medical device. For real health concerns, "
                "talk to a doctor or a trusted adult.")
-PALETTE_NOTE = ""    # the "purposes are inferred" caveat lives in knowledge/GAPS.md; students do not see it
 PALETTE_FOOTER = ""
 NOT_DOCUMENTED = "I don't have that detail yet. Please check your kit documentation or ask your teacher."
 _HEALTH = re.compile(r"\b(?:spo2|oxygen|heart ?rate|heartrate|bpm|pulse(?: rate)?|oximeter|ecg|blood pressure|health|healthy|diagnos\w*|medical|doctor|covid)\b", re.I)
@@ -262,8 +261,6 @@ class AppKB:
         """Numbered list for the chat: bold block name, then what it does."""
         return "\n".join(f"{i}. **{b.title}**: {b.description}" for i, b in enumerate(bl, 1))
 
-    def _block_rows(self, bl) -> list[dict]:
-        return [{"order": i, "title": b.title, "description": b.description} for i, b in enumerate(bl, 1)]
 
     def find_blocks(self, msg: str, e: Entities) -> list:
         """Blocks of the sheet named in the message: the title as a phrase, or all its meaningful words."""
@@ -362,7 +359,6 @@ class AppKB:
             names = " and ".join(subs)
             text = (f"**{names}**: {len(bl)} block{'s' if len(bl) != 1 else ''} (in the block editor under {self._sheet_cat(subs[0])} \u203a {subs[0]}).\n\n"
                     "In this order, from the top:\n\n" + self._md_list(bl))
-            sid = next((b.sensor for b in bl if b.sensor in self.k.sensors and self.k.sensors[b.sensor].kit_connections), None)
             return AppAnswer("blocks", text, sources=[f"Blocks: {self._sheet_cat(subs[0])} > {n}" for n in subs])
         # 4) a whole category
         cat = self._cat_named(msg)
@@ -530,9 +526,6 @@ class AppKB:
         """The message names the application, one of its blocks, its sensor, or a lesson word (LED, SpO2...)."""
         return bool(e.applications or e.blocks or e.weak or (set(e.sensors) & self._lesson_sensors()))
 
-    def sensor_for_gateway_key(self, key: str) -> str | None:
-        """The catalog sensor that replaces a device of the generic gateway dataset ("servo" -> servo_motor)."""
-        return next((s.id for s in self.k.sensors.values() if s.gateway_key == key and s.kit_connections), None)
 
     def default_app(self) -> str | None:
         return next(iter(self.apps)) if len(self.apps) == 1 else None
@@ -1062,16 +1055,6 @@ class AppKB:
         steps.append("Use the reading: keep it in a variable (Variables \u203a Set \u2026 to) and show it with a Print block (Text \u203a Print), or send it to the mobile app with a Print text to mobile block (Mobile).")
         return "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1))
 
-    def _guide_facts(self, s) -> str:
-        facts = []
-        if s.i2c:
-            facts.append(f"I2C address: {s.i2c.address}" + (f" (SCL {s.i2c.scl}, SDA {s.i2c.sda})" if s.i2c.scl else ""))
-        for kc in s.kit_connections:
-            if kc.example_code:
-                facts.append(f"Example program for the {self._kit_short(kc.kit)}: {kc.example_code} (its code is not in my files)")
-        if s.example_code and not any(kc.example_code for kc in s.kit_connections):
-            facts.append(f"Example program: {s.example_code} (its code is not in my files)")
-        return "\n".join(f"- {f}" for f in facts)
 
     def _sensor_guide(self, s, kit_ids: list[str], what: bool = False, connect: bool = True, program: bool = False) -> AppAnswer:
         """Only the parts the student asked for: what it is, how to connect it, the block program. Nothing else."""
@@ -1091,8 +1074,6 @@ class AppKB:
             src.append(f"Blocks: Sensors-ESP32 > {next(b.sub_category for b in self._sheet if b.sensor == s.id)}")
         return AppAnswer("sensor_about" if what and not connect else "sensor_connect", "\n\n".join(out), src)
 
-    def _sensor_connect(self, s, kit_ids: list[str]) -> AppAnswer:
-        return self._sensor_guide(s, kit_ids, what=False, connect=True)
 
     def _sensor_about(self, s, kit_ids: list[str]) -> AppAnswer:
         return self._sensor_guide(s, kit_ids, what=True, connect=False)
@@ -1261,8 +1242,8 @@ class AppKB:
             code = [{"title": b.title, "language": b.language, "code": b.code.rstrip(), "note": " ".join(b.code_notes)} for b in bl]
             text = "Here is the code behind " + ("this block." if len(bl) == 1 else "the 3 blocks, in the order you stack them.")
             return AppAnswer("code", text, [f"blocks/{b.id}" for b in bl], code=code)
-        text = (f"Here is the lesson's program (MicroPython). It reads the heart rate and SpO2 forever, prints them, and lights LED 1, 2 or 3 by heart rate. "
-                f"Ask me to explain it line by line.")
+        text = ("Here is the lesson's program (MicroPython). It reads the heart rate and SpO2 forever, prints them, and lights LED 1, 2 or 3 by heart rate. "
+                "Ask me to explain it line by line.")
         return AppAnswer("code", text, [f"applications/{a.id}/program"],
                          code=[{"title": a.title + ": program", "language": "python", "code": a.program.code.rstrip(), "note": " ".join(a.program.code_notes)}])
 

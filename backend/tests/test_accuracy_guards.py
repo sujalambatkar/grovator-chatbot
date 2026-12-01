@@ -4,7 +4,6 @@
 3. "connect the soil moisture sensor AND the water pump" answered for the first device only.
 4. "what if the pump doesn't turn on": one invented GPIO number replaced the whole answer with "I can't confirm that pin".
 5. A project answer ended on a heading with nothing under it."""
-import dataclasses
 
 import pytest
 

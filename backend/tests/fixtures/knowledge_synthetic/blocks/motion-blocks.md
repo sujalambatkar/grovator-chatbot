@@ -2,7 +2,6 @@
 title: "Blocks: Motion"
 category: blocks
 order: 32
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What motion blocks do
 Motion blocks are blue. They drive the robot's two motors.

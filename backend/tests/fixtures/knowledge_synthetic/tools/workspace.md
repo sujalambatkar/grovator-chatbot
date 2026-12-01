@@ -2,7 +2,6 @@
 title: "Tool: Block Workspace"
 category: tools
 order: 41
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What it is
 The Block Workspace is where you build programs. It has three areas: the block palette on the left, the coding area in the middle and the run panel on the right.

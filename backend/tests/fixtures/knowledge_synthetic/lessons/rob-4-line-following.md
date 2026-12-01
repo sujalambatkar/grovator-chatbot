@@ -2,7 +2,6 @@
 title: "Robotics Lesson 4: Line Following"
 category: lessons
 order: 24
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Make the robot follow a black line on white paper. This is the Line Follower program.

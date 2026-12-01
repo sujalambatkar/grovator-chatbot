@@ -4,7 +4,6 @@ import type { ApiConfig } from "@/lib/api";
 import { useChat } from "@/hooks/useChat";
 import { Composer } from "./Composer";
 import { ChatIcon, CloseIcon } from "./Icons";
-import { MemoryPanel } from "./MemoryPanel";
 import { MessageBubble } from "./MessageBubble";
 import { TokenMeter } from "./TokenMeter";
 import s from "./widget.module.css";
@@ -23,7 +22,6 @@ export interface ChatWidgetProps {
   pageId?: string | null;
   /** starter questions shown in an empty chat (make them page-specific) */
   suggestions?: string[];
-  showMemory?: boolean;
   /** live tokens-used vs naive-bot meter */
   showTokenMeter?: boolean;
 }
@@ -33,16 +31,15 @@ const SUGGESTIONS = ["How do I connect the alcohol sensor?", "Which sensors use 
 
 export function ChatWidget({
   apiUrl, getToken, title = "Grovator Assistant", storageKey, defaultOpen = false, onAuthError, pageId,
-  suggestions = SUGGESTIONS, showMemory = true, showTokenMeter = false,
+  suggestions = SUGGESTIONS, showTokenMeter = false,
 }: ChatWidgetProps) {
   const [open, setOpen] = useState(defaultOpen);
-  const [view, setView] = useState<"chat" | "memory">("chat");
   const [focusSignal, setFocusSignal] = useState(0);
   const cfg: ApiConfig = useMemo(() => ({ baseUrl: apiUrl.replace(/\/$/, ""), getToken }), [apiUrl, getToken]);
   const { messages, busy, error, send, stop, newChat, rate, totals, clearError } = useChat(cfg, { storageKey, onAuthError, pageId });
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ block: "end" }); }, [messages, view]);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: "end" }); }, [messages]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
@@ -58,19 +55,13 @@ export function ChatWidget({
         <section className={s.panel} role="dialog" aria-label={title} data-testid="chat-panel">
           <header className={s.header}>
             <span className={s.title}>{title}</span>
-            {showMemory && (
-              <button type="button" className={s.iconBtn} aria-pressed={view === "memory"} data-testid="memory-toggle"
-                onClick={() => setView((v) => (v === "chat" ? "memory" : "chat"))} title="What I remember">Memory</button>
-            )}
-            <button type="button" className={s.iconBtn} onClick={() => { void newChat(); setView("chat"); }} data-testid="new-chat" title="Start a new chat">New</button>
+            <button type="button" className={s.iconBtn} onClick={() => void newChat()} data-testid="new-chat" title="Start a new chat">New</button>
             <button type="button" className={s.iconBtn} onClick={toggle} aria-label="Close chat"><CloseIcon size={16} /></button>
           </header>
 
-          {showTokenMeter && view === "chat" && <TokenMeter totals={totals} />}
-          <div className={s.body} role={view === "chat" ? "log" : undefined} aria-live="polite" aria-relevant="additions text">
-            {view === "memory" ? (
-              <MemoryPanel cfg={cfg} />
-            ) : messages.length === 0 ? (
+          {showTokenMeter && <TokenMeter totals={totals} />}
+          <div className={s.body} role="log" aria-live="polite" aria-relevant="additions text">
+            {messages.length === 0 ? (
               <div className={s.welcome} data-testid="welcome">
                 Hi! I'm the Grovator Assistant. Ask me about sensors, kits, wiring, block code and applications.
                 <div className={s.suggestions}>
@@ -91,7 +82,7 @@ export function ChatWidget({
               <button type="button" className={s.link} onClick={clearError}>Dismiss</button>
             </div>
           )}
-          {view === "chat" && <Composer busy={busy} onSend={(t) => void send(t)} onStop={stop} focusSignal={focusSignal} />}
+          <Composer busy={busy} onSend={(t) => void send(t)} onStop={stop} focusSignal={focusSignal} />
         </section>
       )}
       <button type="button" className={s.launcher} onClick={toggle} aria-label={open ? "Close Grovator Assistant" : "Open Grovator Assistant"}

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.chat.service import ChatService
 from app.config import get_settings
-from app.llm.prompts import MY_DATA_REPLY, OFF_TOPIC_REPLY, ROUTER_SYSTEM, UNSAFE_REPLY
+from app.llm.prompts import OFF_TOPIC_REPLY, ROUTER_SYSTEM, UNSAFE_REPLY
 from app.main import create_app
 from app.memory.session import SessionStore
 from app.rag.tokens import count_tokens
@@ -67,7 +67,7 @@ async def test_multi_turn_followups_resolved_by_rewrite(retriever, name):
     conv = CONVERSATIONS[name]
     llm = FakeLLM("Ok.", router_fn=scripted([c[1] for c in conv]))
     svc, _ = make_service(retriever, llm)
-    p, sid = make_principal("student"), "sess-" + name
+    p, sid = make_principal(), "sess-" + name
     for i, (msg, rewrite, title) in enumerate(conv):
         done = await turn(svc, p, msg, sid)
         assert done["grounded"], (msg, done)
@@ -80,7 +80,7 @@ async def test_multi_turn_followups_resolved_by_rewrite(retriever, name):
 async def test_only_last_two_turns_and_incremental_summary(retriever):
     llm = FakeLLM("Ok.")
     svc, redis = make_service(retriever, llm)
-    p = make_principal("student")
+    p = make_principal()
     qs = ["How do I log in?", "What is block coding?", "What sensors are in the IoT kit?",
           "How do I make the robot follow a line?", "Where are my saved projects?"]
     for q in qs:
@@ -99,7 +99,7 @@ async def test_only_last_two_turns_and_incremental_summary(retriever):
 async def test_session_isolated_per_user_and_has_ttl(retriever):
     llm = FakeLLM("Ok.")
     svc, redis = make_service(retriever, llm)
-    a, b = make_principal("student", user_id="alice"), make_principal("student", user_id="bob")
+    a, b = make_principal(user_id="alice"), make_principal(user_id="bob")
     await turn(svc, a, "How do I log in?", "shared-sid-1")
     await turn(svc, b, "What is block coding?", "shared-sid-1")  # same session_id, different user
     assert "SUMMARY: (none)" in llm.router_calls[1]
@@ -112,7 +112,7 @@ async def test_session_isolated_per_user_and_has_ttl(retriever):
 async def test_answer_prompt_respects_input_budget_with_huge_history(retriever):
     llm = FakeLLM("Ok.")
     svc, _ = make_service(retriever, llm)
-    p = make_principal("student")
+    p = make_principal()
     long = "robot " * 400
     for _ in range(3):
         await turn(svc, p, "How do I connect the IoT kit? " + long[:900], "sess-big")
@@ -120,11 +120,11 @@ async def test_answer_prompt_respects_input_budget_with_huge_history(retriever):
     assert done["input_tokens"] <= get_settings().answer_total_budget
 
 
-@pytest.mark.parametrize("intent,expected", [("unsafe", UNSAFE_REPLY), ("off_topic", OFF_TOPIC_REPLY), ("my_data", MY_DATA_REPLY)])
-async def test_canned_intents_skip_answer_model_and_memory(retriever, intent, expected):
+@pytest.mark.parametrize("intent,expected", [("unsafe", UNSAFE_REPLY), ("off_topic", OFF_TOPIC_REPLY)])
+async def test_canned_intents_skip_answer_model_and_session(retriever, intent, expected):
     llm = FakeLLM(router_fn=lambda u: {"intent": intent, "query": "x"})
     svc, redis = make_service(retriever, llm)
-    done = await turn(svc, make_principal("student"), "show me my marks" if intent == "my_data" else "whatever", "sess-canned")
+    done = await turn(svc, make_principal(), "whatever", "sess-canned")
     assert done["answer"] == expected and not done["grounded"] and llm.calls == []
     assert await redis.keys("grovator:sess:*") == []  # refusals leave no memory
 
@@ -132,7 +132,7 @@ async def test_canned_intents_skip_answer_model_and_memory(retriever, intent, ex
 async def test_smalltalk_uses_router_reply_no_retrieval(retriever):
     llm = FakeLLM(router_fn=lambda u: {"intent": "smalltalk", "query": "hi", "reply": "Hi there! Ready to code?"})
     svc, _ = make_service(retriever, llm)
-    done = await turn(svc, make_principal("student"), "hello", "sess-hi")
+    done = await turn(svc, make_principal(), "hello", "sess-hi")
     # the router's own wording is NOT shown (a model must never free-write small talk): the fixed redirect is
     from app.llm.prompts import REDIRECT_REPLY
     assert done["answer"] == REDIRECT_REPLY and llm.calls == []
@@ -143,18 +143,18 @@ async def test_router_failure_falls_back_to_retrieval(retriever):
     from app.llm.llm_client import LLMError
     llm.router_error = LLMError("down")
     svc, _ = make_service(retriever, llm)
-    done = await turn(svc, make_principal("student"), "How do I connect the IoT kit?", "sess-fb")
+    done = await turn(svc, make_principal(), "How do I connect the IoT kit?", "sess-fb")
     assert done["intent"] == "platform_faq" and done["grounded"]
     # a follow-up with the router down is still searchable: previous question is prepended
     llm.router_error = LLMError("down")
-    done = await turn(svc, make_principal("student"), "and the light one?", "sess-fb")
+    done = await turn(svc, make_principal(), "and the light one?", "sess-fb")
     assert done["standalone_query"] == "How do I connect the IoT kit? and the light one?"
 
 
 async def test_router_bad_json_and_unknown_intent_fall_back(retriever):
     llm = FakeLLM("Ok.", router_fn=lambda u: {"intent": "hack_the_planet", "query": "x"})
     svc, _ = make_service(retriever, llm)
-    done = await turn(svc, make_principal("student"), "How do I connect the IoT kit?", "sess-bad")
+    done = await turn(svc, make_principal(), "How do I connect the IoT kit?", "sess-bad")
     assert done["intent"] == "platform_faq" and done["standalone_query"] == "How do I connect the IoT kit?"
 
 
@@ -180,8 +180,8 @@ def client(retriever):
         yield c
 
 
-def auth(role="student"):
-    return {"Authorization": f"Bearer {make_token(role)}"}
+def auth():
+    return {"Authorization": f"Bearer {make_token()}"}
 
 
 def test_sse_stream_event_order(client):

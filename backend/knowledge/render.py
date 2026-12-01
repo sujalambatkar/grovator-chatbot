@@ -21,12 +21,6 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {i}" for i in items)
 
 
-def connection_rows(k: Knowledge, app_id: str) -> list[dict]:
-    a = k.applications[app_id]
-    rows = [{"sensor_pin": c.sensor_pin, "kit_pin": c.kit_pin, "note": c.note, "verified": c.verified} for c in a.circuit.connections]
-    return rows
-
-
 def render_all(k: Knowledge) -> list[Section]:
     out: list[Section] = []
     for a in k.applications.values():

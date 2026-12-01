@@ -2,7 +2,6 @@
 title: "IoT Lesson 1: What is IoT?"
 category: lessons
 order: 11
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Understand what the Internet of Things is and connect your IoT kit for the first time.

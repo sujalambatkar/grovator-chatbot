@@ -1,10 +1,10 @@
 """L2 semantic cache (Redis). A hit costs 0 LLM tokens.
 
 Safety rules (each one is enforced by a test):
-  * scoped by knowledge version + role + org + school: a student's entry can never be served to a teacher
-    or to another tenant, and re-ingesting the knowledge base invalidates every entry;
-  * only plain knowledge answers are stored: never `my_data`, smalltalk or refusals, and never an answer that
-    was shaped by user memory, a conversation summary or earlier turns (those could carry one user's context);
+  * scoped by knowledge version + organisation: an entry is never served to another organisation, and
+    re-ingesting the knowledge base invalidates every entry;
+  * only plain knowledge answers are stored: never smalltalk or refusals, and never an answer that was shaped
+    by a conversation summary or earlier turns (those could carry one user's context);
   * never an answer that was redacted or contains a URL.
 """
 import base64
@@ -49,7 +49,7 @@ class SemanticCache:
 
     @staticmethod
     def _key(p: Principal, kb_version: str) -> str:
-        return f"grovator:cache:{kb_version}:{p.role.value}:{p.org_id}:{p.school_id or '*'}"
+        return f"grovator:cache:{kb_version}:{p.org_id}"
 
     async def lookup(self, p: Principal, vec: list[float], kb_version: str) -> CacheHit | None:
         raw = await self.r.hgetall(self._key(p, kb_version))

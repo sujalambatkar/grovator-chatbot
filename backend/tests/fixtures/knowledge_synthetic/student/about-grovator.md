@@ -2,7 +2,6 @@
 title: "About Grovator"
 category: help
 order: 1
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What is Grovator
 Grovator is a learning platform for schools: a website and app (an online platform or site) where students learn coding, electronics and robotics. Students learn through hands-on courses. Instead of typing code, they snap together colourful blocks, and then run their programs on a real kit or in the built-in Simulator.

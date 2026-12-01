@@ -20,13 +20,8 @@ class Hit:
 
 
 def scope_filter(p: Principal, source: str | None = None) -> models.Filter:
-    """Role visibility + tenant scope. '*' means platform-wide content."""
-    must: list[models.Condition] = [
-        models.FieldCondition(key="role_visibility", match=models.MatchAny(any=[p.role.value])),
-        models.FieldCondition(key="org_id", match=models.MatchAny(any=["*", p.org_id])),
-    ]
-    school = ["*", p.school_id] if p.school_id else ["*"]
-    must.append(models.FieldCondition(key="school_id", match=models.MatchAny(any=school)))
+    """Tenant scope: '*' is content for every organisation, anything else only for that organisation."""
+    must: list[models.Condition] = [models.FieldCondition(key="org_id", match=models.MatchAny(any=["*", p.org_id]))]
     if source:  # still inside the caller's scope: this only narrows
         must.append(models.FieldCondition(key="source", match=models.MatchValue(value=source)))
     return models.Filter(must=must)
@@ -50,7 +45,7 @@ class KnowledgeStore:
                 self.collection,
                 vectors_config=models.VectorParams(size=VECTOR_SIZE, distance=models.Distance.COSINE),
             )
-            for key in ("role_visibility", "org_id", "school_id", "source"):
+            for key in ("org_id", "source"):
                 await self.client.create_payload_index(
                     self.collection, key, models.PayloadSchemaType.KEYWORD
                 )

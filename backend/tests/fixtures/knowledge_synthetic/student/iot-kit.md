@@ -1,6 +1,5 @@
 ---
 title: IoT Kit Guide
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What is in the IoT kit
 The IoT kit has a controller board, a temperature sensor, a light sensor, a motion sensor, an LED, a buzzer, a small display and connecting wires. IoT means Internet of Things: everyday objects that sense the world and send data.

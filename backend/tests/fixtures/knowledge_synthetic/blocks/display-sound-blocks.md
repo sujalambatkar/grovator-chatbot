@@ -2,7 +2,6 @@
 title: "Blocks: Display, LED and Sound"
 category: blocks
 order: 36
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What these blocks do
 These purple blocks show or make something you can see and hear on the IoT kit.

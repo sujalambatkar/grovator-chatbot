@@ -2,7 +2,7 @@
 import pytest
 import pytest_asyncio
 
-from app.chat.appkb import AppKB, Entities
+from app.chat.appkb import AppKB
 from app.llm.prompts import GENERAL_SYSTEM
 from app.rag.ingest import ingest
 from app.rag.retriever import HybridRetriever
@@ -14,7 +14,7 @@ from pathlib import Path
 KNOWLEDGE_DIR = Path(__file__).resolve().parent / "fixtures" / "knowledge_app"   # the pulse oximeter lesson as an installed application
 GENERIC_DIR = Path(__file__).resolve().parents[1] / "knowledge"                   # the live knowledge base: no application
 from tests.conftest import FakeLLM, all_llm_calls
-from tests.test_hardware import ON, REAL, STU, build, turn
+from tests.test_hardware import REAL, build, turn
 
 OVER = dict(app_knowledge_dir=str(KNOWLEDGE_DIR), enable_semantic_cache=False)
 GENERIC = dict(app_knowledge_dir=str(GENERIC_DIR), enable_semantic_cache=False)

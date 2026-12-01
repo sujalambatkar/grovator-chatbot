@@ -2,7 +2,6 @@
 title: "Tool: Debug Console"
 category: tools
 order: 44
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What it is
 The Debug Console helps you find mistakes in your program. Open it with the bug button next to Run.

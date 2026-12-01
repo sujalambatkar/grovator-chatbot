@@ -2,7 +2,6 @@
 title: "IoT Lesson 3: LED and Buzzer"
 category: lessons
 order: 13
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Goal
 Control the LED and buzzer and use a condition to build a Temperature Alarm.

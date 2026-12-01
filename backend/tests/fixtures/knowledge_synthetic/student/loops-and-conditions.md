@@ -1,6 +1,5 @@
 ---
 title: Loops and Conditions in Block Coding
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Repeat loops
 Use the "repeat" block when you want to do something many times. Put the blocks you want to repeat inside the repeat block, and type how many times. For example, repeat 4 times: move forward, turn right. This draws a square.

@@ -1,47 +1,23 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import get_settings
 from app.llm.prompts import ANSWER_SYSTEM, NO_INFO_REPLY
 from app.main import create_app
 from app.rag.tokens import count_tokens
-from tests.conftest import KNOWLEDGE_DIR, FakeLLM, make_principal, make_token
-
-
-def _hidden_from(role: str) -> set[str]:
-    """Sources whose front-matter role_visibility excludes `role` (derived from the real files, not hard-coded)."""
-    import frontmatter
-    root = KNOWLEDGE_DIR
-    return {str(p.relative_to(root)) for p in root.rglob("*.md") if p.name.lower() != "readme.md"
-            and role not in frontmatter.load(p).get("role_visibility", ["student", "teacher", "admin", "superadmin"])}
-
-
-async def test_student_never_retrieves_teacher_or_admin_docs(retriever):
-    hidden = _hidden_from("student")
-    assert {"teacher/batches-and-reports.md", "admin/school-administration.md", "tools/class-dashboard.md", "tools/report-builder.md"} <= hidden
-    for q in ["How do I reset a student's password?", "How do I assign a teacher to a batch?",
-              "How do I create a new school?", "Download batch report PDF", "Show me the class dashboard", "How do I build a report?"]:
-        res = await retriever.retrieve(q, make_principal("student"), k=8)
-        for h in res.hits:
-            assert h.source not in hidden, (q, h.source)
-
-
-async def test_teacher_cannot_see_superadmin_docs(retriever):
-    res = await retriever.retrieve("How do I create a new school?", make_principal("teacher"), k=8)
-    assert all("org-administration" not in h.source for h in res.hits)
+from tests.conftest import FakeLLM, make_principal, make_token
 
 
 async def test_tenant_scoped_content_is_isolated(retriever):
     from app.rag.chunking import chunk_document
     from app.rag.embeddings import embed_docs
     chunks = chunk_document("# Rules\nSchool X lab opens at 7am on Mondays.", title="School X Rules",
-                            source="x.md", role_visibility=["student"], org_id="orgX", school_id="schX")
+                            source="x.md", org_id="orgX")
     await retriever.store.upsert(chunks, await embed_docs([c.text for c in chunks]))
     retriever.invalidate()
-    other = await retriever.retrieve("When does the School X lab open?", make_principal("student"), k=8)
+    other = await retriever.retrieve("When does the School X lab open?", make_principal(), k=8)
     assert all(h.source != "x.md" for h in other.hits)
     own = await retriever.retrieve("When does the School X lab open?",
-                                   make_principal("student", org_id="orgX", school_id="schX"), k=8)
+                                   make_principal(org_id="orgX"), k=8)
     assert any(h.source == "x.md" for h in own.hits)
 
 
@@ -54,8 +30,8 @@ def client(retriever):
         yield c
 
 
-def auth(role="student"):
-    return {"Authorization": f"Bearer {make_token(role)}"}
+def auth():
+    return {"Authorization": f"Bearer {make_token()}"}
 
 
 def test_chat_requires_auth(client):

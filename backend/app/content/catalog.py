@@ -1,7 +1,7 @@
 """The course/help content shown on the page AND used as the chatbot's knowledge: one source of truth.
 
-Visibility is the same rule retrieval uses (role_visibility + org + school), so the page can never show, and the
-bot can never quote, a document the user is not allowed to see.
+Visibility is the same rule retrieval uses (org_id: "*" = every organisation), so the page can never show, and the
+bot can never quote, a document of another organisation.
 """
 import re
 from dataclasses import dataclass
@@ -16,7 +16,6 @@ from app.rag.tokens import count_tokens
 CATEGORY_ORDER = ["applications", "gateway", "interfaces", "devices", "concepts", "courses", "lessons", "blocks", "tools", "help"]
 CATEGORY_LABEL = {"applications": "Applications", "gateway": "Gateway", "interfaces": "Gateway interfaces", "devices": "Sensors and modules", "concepts": "Concepts",
                   "courses": "Courses", "lessons": "Lessons", "blocks": "Block reference", "tools": "Platform tools", "help": "Help"}
-ALL_ROLES = ["student", "teacher", "admin", "superadmin"]
 
 
 @dataclass
@@ -26,9 +25,7 @@ class Doc:
     category: str
     order: int
     body: str
-    role_visibility: list[str]
     org_id: str = "*"
-    school_id: str = "*"
     tokens: int = 0
 
 
@@ -48,12 +45,11 @@ class ContentCatalog:
             self.docs.append(Doc(
                 source=str(path.relative_to(root)), title=post.get("title") or _title(path),
                 category=str(post.get("category", "help")), order=int(post.get("order", 100)), body=body,
-                role_visibility=list(post.get("role_visibility", ALL_ROLES)),
-                org_id=str(post.get("org_id", "*")), school_id=str(post.get("school_id", "*")),
+                org_id=str(post.get("org_id", "*")),
                 tokens=count_tokens(body)))
         for h in load_hw_docs(root):
             self.docs.append(Doc(source=h.source, title=h.title, category=h.category, order=h.order, body=h.body,
-                                 role_visibility=h.role_visibility, tokens=count_tokens(h.body)))
+                                 tokens=count_tokens(h.body)))
         if app_root is not None:  # applications of backend/knowledge/: one page each (a readable summary of the application file)
             from knowledge.loader import validate
 
@@ -61,15 +57,14 @@ class ContentCatalog:
             for i, a in enumerate(kb.applications.values()):
                 body = _application_page(kb, a)
                 self.docs.append(Doc(source=f"applications/{a.id}", title=a.title, category="applications", order=i, body=body,
-                                     role_visibility=list(ALL_ROLES), tokens=count_tokens(body)))
+                                     tokens=count_tokens(body)))
                 self.app_starters[f"applications/{a.id}"] = list(a.starter_questions)
         self._by_source = {d.source: d for d in self.docs}
-        self._total_cache: dict[tuple, int] = {}
+        self._total_cache: dict[str, int] = {}
 
     @staticmethod
     def _can_see(p: Principal, d: Doc) -> bool:
-        return (p.role.value in d.role_visibility and d.org_id in ("*", p.org_id)
-                and d.school_id in ("*", p.school_id or "*"))
+        return d.org_id in ("*", p.org_id)
 
     def visible(self, p: Principal) -> list[Doc]:
         def key(d: Doc):
@@ -84,7 +79,7 @@ class ContentCatalog:
 
     def total_tokens(self, p: Principal) -> int:
         """Tokens of every document the user can see: what a 'paste the whole site into the prompt' bot would send."""
-        k = (p.role.value, p.org_id, p.school_id)
+        k = p.org_id
         if k not in self._total_cache:
             self._total_cache[k] = sum(d.tokens for d in self.visible(p))
         return self._total_cache[k]

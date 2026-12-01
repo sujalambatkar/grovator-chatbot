@@ -1,6 +1,5 @@
 ---
 title: Robotics Foundation Kit Guide
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What is in the robotics kit
 The Robotics Foundation kit has a robot controller, two drive motors with wheels, a distance sensor, a line sensor, a battery pack and a chassis frame. You build the robot and program it with blocks.

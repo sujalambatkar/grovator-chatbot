@@ -2,7 +2,6 @@
 title: "Tool: Simulator"
 category: tools
 order: 42
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What it is
 The Simulator lets you run your program without a kit. It shows a virtual robot or a virtual IoT board next to your blocks.

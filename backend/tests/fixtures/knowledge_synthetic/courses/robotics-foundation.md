@@ -2,7 +2,6 @@
 title: "Course: Robotics Foundation"
 category: courses
 order: 2
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # Course overview
 Robotics Foundation is an 8-week course for Grades 6 to 8. Students assemble the robotics kit and program it with blocks to move, avoid obstacles and follow lines. The course builds from simple motion to a final maze challenge.

@@ -45,7 +45,7 @@ class HybridRetriever:
         return self.version
 
     async def _bm25(self, p: Principal) -> tuple[BM25Okapi, list[Hit]] | None:
-        key = (p.role.value, p.org_id, p.school_id)
+        key = p.org_id
         if key not in self._bm25_cache:
             chunks = await self.store.scoped_chunks(p)
             if not chunks:

@@ -1,4 +1,4 @@
-"""Anthropic client: request shape, usage mapping, JSON mode, retries, errors that never leak the key, provider selection."""
+"""Anthropic client: request shape, usage mapping, JSON mode, retries, errors that never leak the key, model settings."""
 import json
 import logging
 
@@ -6,13 +6,13 @@ import httpx
 import pytest
 
 from app.config import Settings, production_problems
-from app.llm.llm_client import AnthropicLLMClient, GeminiLLMClient, GroqLLMClient, LLMError, make_llm
+from app.llm.llm_client import AnthropicLLMClient, LLMError, make_llm
 
 KEY = "sk-ant-test-key-should-never-appear-anywhere"
 
 
 def settings(**kw):
-    return Settings(llm_provider="anthropic", anthropic_api_key=KEY, llm_max_retries=3, usage_log_dir="", **kw)
+    return Settings(anthropic_api_key=KEY, llm_max_retries=3, usage_log_dir="", **kw)
 
 
 def client(handler, **kw):
@@ -34,7 +34,7 @@ async def test_request_shape_and_result_mapping():
 
     c = client(handler)
     msgs = [{"role": "system", "content": "SYS"}, {"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}, {"role": "user", "content": "q2"}]
-    r = await c.chat(model="claude-sonnet-5-5", messages=msgs, max_tokens=300, temperature=0.1)
+    r = await c.chat(model="claude-sonnet-5-5", messages=msgs, max_tokens=300)
     assert seen["url"] == "https://api.anthropic.com/v1/messages" and KEY not in seen["url"]       # the key is a header, never in the URL
     assert seen["key"] == KEY and seen["ver"]
     b = seen["body"]
@@ -137,24 +137,20 @@ async def test_empty_content_does_not_crash():
     assert r.text == "" and r.input_tokens == 3
 
 
-# ---------------------------------------------------------------------------------------------- provider selection
-def test_provider_selection_and_model_routing():
+# ---------------------------------------------------------------------------------------------- model settings
+def test_claude_haiku_is_the_model_for_every_call():
     a = settings()
     assert isinstance(make_llm(a), AnthropicLLMClient)
     assert a.answer_model == a.anthropic_answer_model and a.router_model == a.anthropic_router_model     # every call site reads these
     assert a.llm_api_key == KEY
     assert (a.answer_model, a.router_model) == ("claude-haiku-5-5", "claude-haiku-5-5")                    # defaults: Haiku for both (cheap)
-    assert isinstance(make_llm(Settings(llm_provider="gemini", usage_log_dir="")), GeminiLLMClient)
-    assert isinstance(make_llm(Settings(usage_log_dir="")), GroqLLMClient)                                 # Groq stays the default
-    with pytest.raises(ValueError):
-        Settings(llm_provider="other")
 
 
 def test_production_requires_the_anthropic_key():
-    base = dict(environment="production", jwt_secret="x" * 40, platform_adapter="none", redis_url="redis://r", qdrant_url="http://q",
+    base = dict(environment="production", jwt_secret="x" * 40, redis_url="redis://r", qdrant_url="http://q",
                 cors_origins="https://app.example", usage_log_dir="")
-    assert any("ANTHROPIC_API_KEY" in p for p in production_problems(Settings(llm_provider="anthropic", anthropic_api_key="", **base)))
-    assert not any("API_KEY" in p for p in production_problems(Settings(llm_provider="anthropic", anthropic_api_key="k", **base)))
+    assert any("ANTHROPIC_API_KEY" in p for p in production_problems(Settings(anthropic_api_key="", **base)))
+    assert not any("API_KEY" in p for p in production_problems(Settings(anthropic_api_key="k", **base)))
 
 
 @pytest.mark.asyncio

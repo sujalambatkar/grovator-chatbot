@@ -2,7 +2,6 @@
 title: "Tool: Progress Tracker"
 category: tools
 order: 45
-role_visibility: [student, teacher, admin, superadmin]
 ---
 # What it is
 The Progress Tracker shows how far you are in each course.

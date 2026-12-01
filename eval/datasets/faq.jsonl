@@ -1,29 +1,29 @@
-{"id": "hw-01", "role": "student", "q": "How do I connect the ultrasonic sensor to the kit?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["trig", "echo", "vcc"]}
-{"id": "hw-02", "role": "student", "q": "Where does the VCC wire of the ultrasonic sensor go?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["5v", "5 v"]}
-{"id": "hw-03", "role": "student", "q": "Where should I connect GND for the ultrasonic sensor?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["gnd"]}
-{"id": "hw-04", "role": "student", "q": "Which pins do the TRIG and ECHO wires of the ultrasonic sensor go to?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["digital", "signal"]}
-{"id": "hw-05", "role": "student", "q": "Is there any warning when connecting the ultrasonic sensor?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["echo", "voltage"]}
-{"id": "hw-06", "role": "student", "q": "How do I wire the I2C LCD step by step?", "expect_source": "I2C LCD: Connection Guide", "must_contain_any": ["gpio21", "sda"]}
-{"id": "hw-07", "role": "student", "q": "Which GPIO pins does the I2C LCD use?", "expect_source": "I2C LCD: Connection Guide", "must_contain_any": ["gpio21", "gpio22"]}
-{"id": "hw-08", "role": "student", "q": "How do I connect the DHT11?", "expect_source": "DHT11: Connection Guide", "must_contain_any": ["data", "digital"]}
-{"id": "hw-09", "role": "student", "q": "How do I connect the servo motor and what supply does it need?", "expect_source": "Servo: Connection Guide", "must_contain_any": ["5v", "supply"]}
-{"id": "hw-10", "role": "student", "q": "Where do I plug in the keypad?", "expect_source": "Keypad: Connection Guide", "must_contain_any": ["keypad connector"]}
-{"id": "hw-11", "role": "student", "q": "How do I connect a DC motor?", "expect_source": "DC Motor: Connection Guide", "must_contain_any": ["motor"]}
-{"id": "hw-12", "role": "student", "q": "What voltage does the DC motor interface give?", "expect_source": ["DC Motor: Connection Guide", "Gateway Interface: DC Motor"], "must_contain_any": ["9"]}
-{"id": "hw-13", "role": "student", "q": "How do I connect the stepper motor?", "expect_source": "Stepper Motor: Connection Guide", "must_contain_any": ["stepper connector"]}
-{"id": "hw-14", "role": "student", "q": "How do I connect the USB camera?", "expect_source": "Camera: Connection Guide", "must_contain_any": ["usb"]}
-{"id": "hw-15", "role": "student", "q": "How do I connect the water pump?", "expect_source": "Water Pump: Connection Guide", "must_contain_any": ["motor"]}
-{"id": "hw-16", "role": "student", "q": "Which pins support analog input?", "expect_source": ["Gateway Interface: Analog Input", "Gateway Wiring Rules"], "must_contain_any": ["gpio32", "gpio36"]}
-{"id": "hw-17", "role": "student", "q": "Can GPIO32 be digital and analog at once?", "expect_source": ["Gateway Interface: Analog Input", "Gateway Interface: Digital GPIO", "Gateway Wiring Rules"], "must_contain_any": ["not", "cannot", "no"]}
-{"id": "hw-18", "role": "student", "q": "Which pins are the UART RX and TX?", "expect_source": "Gateway Interface: UART", "must_contain_any": ["gpio16", "gpio17"]}
-{"id": "hw-19", "role": "student", "q": "Which pins are the I2C SDA and SCL?", "expect_source": ["Gateway Interface: I2C", "I2C LCD: Connection Guide", "Pulse Oximeter: Connection Guide"], "must_contain_any": ["gpio21", "gpio22"]}
-{"id": "hw-20", "role": "student", "q": "Which GPIO pins can I use for a digital sensor?", "expect_source": ["Gateway Interface: Digital GPIO", "Ultrasonic Sensor: Connection Guide", "IR Sensor: Connection Guide", "Flame Sensor: Connection Guide"], "must_contain_any": ["gpio5", "gpio4"]}
-{"id": "hw-21", "role": "student", "q": "How do I connect the IR sensor?", "expect_source": "IR Sensor: Connection Guide", "must_contain_any": ["d0"]}
-{"id": "hw-22", "role": "student", "q": "What does the flame sensor connect to?", "expect_source": "Flame Sensor: Connection Guide", "must_contain_any": ["d0", "digital"]}
-{"id": "hw-23", "role": "student", "q": "How do I connect the buzzer?", "expect_source": "Buzzer: Connection Guide", "must_contain_any": ["signal", "digital"]}
-{"id": "hw-24", "role": "student", "q": "How do I connect the LED module?", "expect_source": "LED Module: Connection Guide", "must_contain_any": ["digital"]}
-{"id": "hw-25", "role": "student", "q": "What is an ultrasonic sensor and how does it measure distance?", "expect_source": ["Ultrasonic Sensor: Connection Guide", "Electronics Concepts"], "must_contain_any": ["echo", "distance"]}
-{"id": "hw-26", "role": "student", "q": "What is I2C?", "expect_source": ["Electronics Concepts", "Gateway Interface: I2C"], "must_contain_any": ["sda", "scl", "serial"]}
-{"id": "hw-27", "role": "student", "q": "What are the wiring rules for the gateway?", "expect_source": "Gateway Wiring Rules", "must_contain_any": ["label", "voltage", "datasheet"]}
-{"id": "hw-28", "role": "student", "q": "What is the Grovator ESP32 IoT Gateway?", "expect_source": "Grovator ESP32 IoT Gateway: Overview", "must_contain_any": ["gateway", "esp32"]}
-{"id": "hw-29", "role": "student", "q": "Is it safe to connect a 5V signal to an ESP32 GPIO?", "expect_source": ["Gateway Wiring Rules", "Ultrasonic Sensor: Connection Guide", "Sound Sensor: Connection Guide", "IR Sensor: Connection Guide", "Buzzer: Connection Guide"], "must_contain_any": ["level", "not"]}
+{"id": "hw-01", "q": "How do I connect the ultrasonic sensor to the kit?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["trig", "echo", "vcc"]}
+{"id": "hw-02", "q": "Where does the VCC wire of the ultrasonic sensor go?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["5v", "5 v"]}
+{"id": "hw-03", "q": "Where should I connect GND for the ultrasonic sensor?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["gnd"]}
+{"id": "hw-04", "q": "Which pins do the TRIG and ECHO wires of the ultrasonic sensor go to?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["digital", "signal"]}
+{"id": "hw-05", "q": "Is there any warning when connecting the ultrasonic sensor?", "expect_source": "Ultrasonic Sensor: Connection Guide", "must_contain_any": ["echo", "voltage"]}
+{"id": "hw-06", "q": "How do I wire the I2C LCD step by step?", "expect_source": "I2C LCD: Connection Guide", "must_contain_any": ["gpio21", "sda"]}
+{"id": "hw-07", "q": "Which GPIO pins does the I2C LCD use?", "expect_source": "I2C LCD: Connection Guide", "must_contain_any": ["gpio21", "gpio22"]}
+{"id": "hw-08", "q": "How do I connect the DHT11?", "expect_source": "DHT11: Connection Guide", "must_contain_any": ["data", "digital"]}
+{"id": "hw-09", "q": "How do I connect the servo motor and what supply does it need?", "expect_source": "Servo: Connection Guide", "must_contain_any": ["5v", "supply"]}
+{"id": "hw-10", "q": "Where do I plug in the keypad?", "expect_source": "Keypad: Connection Guide", "must_contain_any": ["keypad connector"]}
+{"id": "hw-11", "q": "How do I connect a DC motor?", "expect_source": "DC Motor: Connection Guide", "must_contain_any": ["motor"]}
+{"id": "hw-12", "q": "What voltage does the DC motor interface give?", "expect_source": ["DC Motor: Connection Guide", "Gateway Interface: DC Motor"], "must_contain_any": ["9"]}
+{"id": "hw-13", "q": "How do I connect the stepper motor?", "expect_source": "Stepper Motor: Connection Guide", "must_contain_any": ["stepper connector"]}
+{"id": "hw-14", "q": "How do I connect the USB camera?", "expect_source": "Camera: Connection Guide", "must_contain_any": ["usb"]}
+{"id": "hw-15", "q": "How do I connect the water pump?", "expect_source": "Water Pump: Connection Guide", "must_contain_any": ["motor"]}
+{"id": "hw-16", "q": "Which pins support analog input?", "expect_source": ["Gateway Interface: Analog Input", "Gateway Wiring Rules"], "must_contain_any": ["gpio32", "gpio36"]}
+{"id": "hw-17", "q": "Can GPIO32 be digital and analog at once?", "expect_source": ["Gateway Interface: Analog Input", "Gateway Interface: Digital GPIO", "Gateway Wiring Rules"], "must_contain_any": ["not", "cannot", "no"]}
+{"id": "hw-18", "q": "Which pins are the UART RX and TX?", "expect_source": "Gateway Interface: UART", "must_contain_any": ["gpio16", "gpio17"]}
+{"id": "hw-19", "q": "Which pins are the I2C SDA and SCL?", "expect_source": ["Gateway Interface: I2C", "I2C LCD: Connection Guide", "Pulse Oximeter: Connection Guide"], "must_contain_any": ["gpio21", "gpio22"]}
+{"id": "hw-20", "q": "Which GPIO pins can I use for a digital sensor?", "expect_source": ["Gateway Interface: Digital GPIO", "Ultrasonic Sensor: Connection Guide", "IR Sensor: Connection Guide", "Flame Sensor: Connection Guide"], "must_contain_any": ["gpio5", "gpio4"]}
+{"id": "hw-21", "q": "How do I connect the IR sensor?", "expect_source": "IR Sensor: Connection Guide", "must_contain_any": ["d0"]}
+{"id": "hw-22", "q": "What does the flame sensor connect to?", "expect_source": "Flame Sensor: Connection Guide", "must_contain_any": ["d0", "digital"]}
+{"id": "hw-23", "q": "How do I connect the buzzer?", "expect_source": "Buzzer: Connection Guide", "must_contain_any": ["signal", "digital"]}
+{"id": "hw-24", "q": "How do I connect the LED module?", "expect_source": "LED Module: Connection Guide", "must_contain_any": ["digital"]}
+{"id": "hw-25", "q": "What is an ultrasonic sensor and how does it measure distance?", "expect_source": ["Ultrasonic Sensor: Connection Guide", "Electronics Concepts"], "must_contain_any": ["echo", "distance"]}
+{"id": "hw-26", "q": "What is I2C?", "expect_source": ["Electronics Concepts", "Gateway Interface: I2C"], "must_contain_any": ["sda", "scl", "serial"]}
+{"id": "hw-27", "q": "What are the wiring rules for the gateway?", "expect_source": "Gateway Wiring Rules", "must_contain_any": ["label", "voltage", "datasheet"]}
+{"id": "hw-28", "q": "What is the Grovator ESP32 IoT Gateway?", "expect_source": "Grovator ESP32 IoT Gateway: Overview", "must_contain_any": ["gateway", "esp32"]}
+{"id": "hw-29", "q": "Is it safe to connect a 5V signal to an ESP32 GPIO?", "expect_source": ["Gateway Wiring Rules", "Ultrasonic Sensor: Connection Guide", "Sound Sensor: Connection Guide", "IR Sensor: Connection Guide", "Buzzer: Connection Guide"], "must_contain_any": ["level", "not"]}

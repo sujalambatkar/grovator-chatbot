@@ -82,18 +82,3 @@ SEQUENCE_Q = re.compile(
     r"|\b(?:next|previous|first|last|final) (?:lesson|module|activity|course|project)\b"
     r"|\b(?:lesson|module|course) (?:order|sequence)\b|\b(?:what|which|in what|in which) order\b|\bsequence of\b"
     r"|\b(?:after|before) (?:the )?[\w' -]{2,40}(?:lesson|module|activity)\b", re.I)
-
-
-_CAPITALISED = re.compile(r"\b[A-Z][a-z]{2,}")
-
-
-def looks_like_data_request(message: str) -> bool:
-    """Evidence that a message is about PEOPLE'S data (marks, reports, a student, a batch): a data word, or a capitalised
-    name that is not the first word. The router alone is not trusted for this: when it says "data lookup" about "can I
-    get a deleted one back?" the user would be told about student reports. A typed-lowercase name loses the data path
-    (a safe failure: it becomes a normal question and the retrieval gate declines it)."""
-    if set(re.findall(r"[a-z']+", message.lower())) & _DATA_WORDS:
-        return True
-    first_end = len(message) - len(message.lstrip())
-    return any(m.start() > first_end + 1 and m.group() not in {"IoT", "Grovator", "Connect", "Kit", "Run", "Save", "Stop", "Events"}
-               for m in _CAPITALISED.finditer(message)) if message else False

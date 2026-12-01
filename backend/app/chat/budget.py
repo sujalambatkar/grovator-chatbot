@@ -1,21 +1,15 @@
 """The token budget of one answer: every model call it makes (router, answer, retries), input + output, in the PROVIDER's tokens.
 
-Prompts are measured with tiktoken; providers count differently (Claude bills ~1.7x more for the same text), so estimates are scaled by a
-per-provider factor. The answer prompt is fitted to what is left after a reserve for the output, and the output is capped to the rest."""
+Prompts are measured with tiktoken; Claude counts ~1.7x more tokens for the same text, so estimates are scaled by
+`token_estimate_factor`. The answer prompt is fitted to what is left after a reserve for the output, and the output is capped to the rest."""
 import math
 
 from app.llm.llm_client import OUTPUT_CAP
 from app.rag.tokens import count_tokens
 
-__all__ = ["OUTPUT_CAP", "TurnBudget", "factor_for"]
+__all__ = ["OUTPUT_CAP", "TurnBudget"]
 
-_AUTO = {"anthropic": 1.8,   # measured 1.55-1.73 on 30 Nov; 1.7 let one answer reach 1,025
-         "gemini": 1.2, "groq": 1.05}
 _MIN_OUT = 120
-
-
-def factor_for(provider: str, configured: float) -> float:
-    return configured if configured > 0 else _AUTO.get(provider, 1.1)
 
 
 class TurnBudget:
@@ -23,7 +17,7 @@ class TurnBudget:
         self.total = s.turn_token_budget
         self.reserve = s.answer_reserve_tokens
         self.max_out = s.answer_max_tokens
-        self.f = factor_for(s.llm_provider, s.token_estimate_factor)
+        self.f = s.token_estimate_factor
         self.spent = spent
 
     @property

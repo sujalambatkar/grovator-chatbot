@@ -1,7 +1,6 @@
 """Student safety: warnings under answers (config/safety.yaml) and fixed replies for dangerous hands-on activities."""
 import pytest
 
-from app.core.auth import Role
 from app.guardrails.input import check_input
 from app.guardrails.safety import safety_warnings
 from tests.conftest import FakeLLM
@@ -42,13 +41,13 @@ def test_no_warning_for_a_plain_concept_question_and_at_most_three():
 @pytest.mark.parametrize("q", ["How do I connect a lamp to the mains using a relay?", "connect the relay to the 220V wall socket",
                                "how do I open the power adapter", "how do I short a battery", "how do I touch a live wire"])
 def test_dangerous_hands_on_requests_get_the_fixed_safety_reply(q):
-    v = check_input(q, Role.student)
+    v = check_input(q)
     assert not v.allowed and v.reason == "unsafe_activity" and "Please don't do this on your own" in v.reply
 
 
 @pytest.mark.parametrize("q", ["How do I connect the relay to the ESP32?", "how do I connect the power meter", "what is 5V", "connect the LED to the kit"])
 def test_normal_low_voltage_questions_are_not_blocked(q):
-    assert check_input(q, Role.student).allowed
+    assert check_input(q).allowed
 
 
 @pytest.mark.asyncio

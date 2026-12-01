@@ -181,7 +181,7 @@ def test_the_content_api_serves_the_suggestions(real_retriever):
     app = create_app(llm=FakeLLM("x"), settings=__import__("app.config", fromlist=["Settings"]).Settings(
         knowledge_dir=str(REAL), usage_log_dir="", enable_canned=True, redis_url="memory", qdrant_url="memory"))
     with TestClient(app) as client:
-        r = client.get("/content", headers={"Authorization": f"Bearer {make_token('student')}"})
+        r = client.get("/content", headers={"Authorization": f"Bearer {make_token()}"})
         docs = {d["source"]: d for d in r.json()["docs"]}
         assert "Which pins does the Servo use?" in docs["devices/servo"]["suggestions"]
         assert "What is it?" not in docs["devices/buzzer"]["suggestions"]

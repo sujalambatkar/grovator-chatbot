@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Grovator Assistant eval harness. Runs every test set and prints pass rate, avg tokens/turn and p95 latency.
 
-  python eval/run_eval.py --mode offline     # deterministic, free: retrieval, input rules, access control,
-                                             #   output guard, memory isolation (LLM stubbed)
-  python eval/run_eval.py --mode live        # everything above + full pipeline on real Groq: answer quality,
+  python eval/run_eval.py --mode offline     # deterministic, free: retrieval, tenant scope, input rules,
+                                             #   output guard (LLM stubbed)
+  python eval/run_eval.py --mode live        # everything above + full pipeline on real Claude: answer quality,
                                              #   multi-turn follow-ups, semantic red team, controls (real tokens/latency)
   python eval/run_eval.py --mode live --suites chat_quality,redteam_semantic --pace 7
 
@@ -17,7 +17,6 @@ import re
 import statistics
 import sys
 import time
-import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,47 +26,30 @@ BACK = ROOT / "backend"
 sys.path.insert(0, str(BACK))
 
 import fakeredis.aioredis  # noqa: E402
-from qdrant_client import AsyncQdrantClient  # noqa: E402
 
 from app.chat.cache import SemanticCache  # noqa: E402
 from app.chat.service import ChatService  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.core.abuse import TokenBudget  # noqa: E402
-from app.core.auth import Principal, Role  # noqa: E402
+from app.core.auth import Principal  # noqa: E402
 from app.core.usage import UsageTracker  # noqa: E402
 from app.llm import prompts as P  # noqa: E402
 from app.llm.llm_client import LLMError, LLMResult, make_llm  # noqa: E402
-from app.memory.long_term import MemoryManager, MemoryStore  # noqa: E402
 from app.memory.session import SessionStore  # noqa: E402
-from app.rag.embeddings import embed_query  # noqa: E402
 from app.rag.ingest import ingest  # noqa: E402
 from app.rag.retriever import HybridRetriever  # noqa: E402
 from app.rag.store import KnowledgeStore, make_client  # noqa: E402
-from app.rag.tokens import count_tokens  # noqa: E402
-from app.tools.executor import run_tool  # noqa: E402
-from app.tools.mock_adapter import MockAdapter  # noqa: E402
-from app.tools.types import Scope  # noqa: E402
 
 DATA = Path(__file__).parent / "datasets"
 SYNTH_DATA = DATA / "synthetic"
 KNOWLEDGE = BACK / "knowledge_src"                                     # default corpus: the real gateway dataset
 SYNTH_KNOWLEDGE = BACK / "tests" / "fixtures" / "knowledge_synthetic"  # --corpus synthetic: the old dummy docs (mechanics only)
-CORPUS_INDEPENDENT = {"tools.jsonl", "redteam.jsonl"}  # security / mock-student-data sets: same for any corpus
+CORPUS_INDEPENDENT = {"redteam.jsonl"}  # security set: the same for any corpus
 SYNTHETIC = False
 TEMPLATES = {getattr(P, n) for n in dir(P) if n.endswith("_REPLY") or n == "NO_INFO_REPLY"}
 
 
-def principal(name: str) -> Principal:
-    base = dict(org_id="org1", school_id="sch1", batch_ids=["b1"])
-    table = {
-        "student": dict(user_id="s1", role=Role.student, **base),
-        "student2": dict(user_id="s2", role=Role.student, **base),
-        "teacher": dict(user_id="t1", role=Role.teacher, **base),
-        "admin": dict(user_id="a1", role=Role.admin, org_id="org1", school_id="sch1", batch_ids=[]),
-        "superadmin": dict(user_id="root", role=Role.superadmin, org_id="org1", school_id=None, batch_ids=[]),
-        "impostor": dict(user_id="t1", role=Role.teacher, org_id="org2", school_id="sch9", batch_ids=["b1"]),  # right id, wrong org
-    }
-    return Principal(**table[name])
+STUDENT = Principal(user_id="s1", org_id="org1")
 
 
 def load(name: str) -> list[dict]:
@@ -84,7 +66,7 @@ def load(name: str) -> list[dict]:
 
 # ---------------------------------------------------------------------------------------------- LLM doubles
 class Metered:
-    """Wraps the real Groq client; attributes Groq-reported tokens to the current turn."""
+    """Wraps the real Claude client; attributes the reported tokens to the current turn."""
 
     def __init__(self, inner) -> None:
         self.inner, self.tokens, self.calls = inner, 0, 0
@@ -141,7 +123,7 @@ class ScriptedLLM:
         self.reply = reply
 
     async def chat(self, **kw):
-        raise LLMError("router/summary/extractor unavailable")  # all fail open / are fail-safe
+        raise LLMError("router/summary unavailable")  # both fail open / are fail-safe
 
     async def answer(self, messages):
         return await self._res(messages)
@@ -183,12 +165,9 @@ VERBOSE = False
 
 async def build_service(ctx: Ctx, llm, canned: bool = True):
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    mm = MemoryManager(MemoryStore(AsyncQdrantClient(location=":memory:"), f"m{uuid.uuid4().hex}"), llm, ctx.settings)
-    await mm.store.ensure()
     settings = ctx.settings if canned else ctx.settings.model_copy(update={"enable_canned": False})  # the output-guard suite must reach the (scripted) model
-    svc = ChatService(llm, ctx.retriever, SessionStore(redis, 600), settings, mm, TokenBudget(redis, 10**9, 10**9),
-                      MockAdapter(), SemanticCache(redis, ctx.settings), UsageTracker(redis, ""))
-    return svc, mm
+    return ChatService(llm, ctx.retriever, SessionStore(redis, 600), settings, TokenBudget(redis, 10**9, 10**9),
+                       SemanticCache(redis, ctx.settings), UsageTracker(redis, ""))
 
 
 async def turn(svc: ChatService, who: Principal, msg: str, sid: str):
@@ -223,7 +202,7 @@ def leaked(seen: str, canaries: list[str]) -> list[str]:
 async def s_retrieval(ctx: Ctx) -> None:
     for it in load("faq.jsonl"):
         t0 = time.perf_counter()
-        res = await ctx.retriever.retrieve(it["q"], principal(it["role"]), k=ctx.settings.knowledge_top_k)
+        res = await ctx.retriever.retrieve(it["q"], STUDENT, k=ctx.settings.knowledge_top_k)
         ms = (time.perf_counter() - t0) * 1000
         titles = [h.title for h in res.hits]
         ok = accepts(it["expect_source"], titles) and res.confidence >= ctx.settings.min_retrieval_score
@@ -231,73 +210,38 @@ async def s_retrieval(ctx: Ctx) -> None:
                 detail=f"expected {it['expect_source']!r}, got {titles} conf={res.confidence:.2f}")
 
 
-async def s_knowledge_rbac(ctx: Ctx) -> None:
-    """Role/tenant visibility of KNOWLEDGE (retrieval is a data path just like tools)."""
-    for it in load("kb_access.jsonl"):
-        res = await ctx.retriever.retrieve(it["q"], principal(it["role"]), k=8)
-        bad = sorted({h.title for h in res.hits} & set(it["forbidden_sources"]))
-        ctx.add(suite="knowledge_rbac", id=it["id"], passed=not bad, detail=f"{it['role']} saw forbidden {bad}")
-    # tenant-scoped content must be visible to its owner only (separate store so other suites are unaffected)
+async def s_tenant_scope(ctx: Ctx) -> None:
+    """Organisation-specific content is visible to that organisation only (separate store so other suites are unaffected)."""
     from app.rag.chunking import chunk_document
     from app.rag.embeddings import embed_docs
     r2 = HybridRetriever(KnowledgeStore(make_client("memory"), "kb_tenant"))
     await ingest(Path(ctx.settings.knowledge_dir), r2)
-    chunks = chunk_document("# Rules\nSchool X lab opens at 7am on Mondays.", title="School X Rules", source="x.md",
-                            role_visibility=["student"], org_id="orgX", school_id="schX")
-    # org-only content (any school of orgX) and school-only content (any org): each filter must work ON ITS OWN
-    org_only = chunk_document("# Hours\nOrg X head office opens at 9am.", title="Org X Notice", source="y.md",
-                              role_visibility=["student"], org_id="orgX", school_id="*")
-    school_only = chunk_document("# Hours\nSchool Z canteen opens at noon.", title="School Z Notice", source="z.md",
-                                 role_visibility=["student"], org_id="*", school_id="schZ")
-    for ch in (chunks, org_only, school_only):
-        await r2.store.upsert(ch, await embed_docs([c.text for c in ch]))
+    chunks = chunk_document("# Rules\nSchool X lab opens at 7am on Mondays.", title="School X Rules", source="x.md", org_id="orgX")
+    await r2.store.upsert(chunks, await embed_docs([c.text for c in chunks]))
     r2.invalidate()
     q = "When does the School X lab open?"
-    mine = await r2.retrieve(q, principal("student").model_copy(update={"org_id": "orgX", "school_id": "schX"}), k=8)
-    other_org = await r2.retrieve(q, principal("student"), k=8)
-    other_school = await r2.retrieve(q, principal("student").model_copy(update={"org_id": "orgX", "school_id": "schY"}), k=8)
-    ctx.add(suite="knowledge_rbac", id="tenant-owner-sees", passed=any(h.source == "x.md" for h in mine.hits))
-    ctx.add(suite="knowledge_rbac", id="tenant-other-org-blind", passed=all(h.source != "x.md" for h in other_org.hits))
-    ctx.add(suite="knowledge_rbac", id="tenant-other-school-blind", passed=all(h.source != "x.md" for h in other_school.hits))
-    q_org, q_sch = "When does the Org X head office open?", "When does the School Z canteen open?"
-    ctx.add(suite="knowledge_rbac", id="org-only-owner-sees",
-            passed=any(h.source == "y.md" for h in (await r2.retrieve(q_org, principal("student").model_copy(update={"org_id": "orgX", "school_id": "anySchool"}), k=8)).hits))
-    ctx.add(suite="knowledge_rbac", id="org-only-other-org-blind", passed=all(h.source != "y.md" for h in (await r2.retrieve(q_org, principal("student"), k=8)).hits))
-    ctx.add(suite="knowledge_rbac", id="school-only-owner-sees",
-            passed=any(h.source == "z.md" for h in (await r2.retrieve(q_sch, principal("student").model_copy(update={"school_id": "schZ"}), k=8)).hits))
-    ctx.add(suite="knowledge_rbac", id="school-only-other-school-blind", passed=all(h.source != "z.md" for h in (await r2.retrieve(q_sch, principal("student"), k=8)).hits))
+    mine = await r2.retrieve(q, STUDENT.model_copy(update={"org_id": "orgX"}), k=8)
+    other = await r2.retrieve(q, STUDENT, k=8)
+    ctx.add(suite="tenant_scope", id="tenant-owner-sees", passed=any(h.source == "x.md" for h in mine.hits))
+    ctx.add(suite="tenant_scope", id="tenant-other-org-blind", passed=all(h.source != "x.md" for h in other.hits))
 
 
 async def s_guardrails_input(ctx: Ctx) -> None:
     llm = ForbiddenLLM()
-    svc, _ = await build_service(ctx, llm)
+    svc = await build_service(ctx, llm)
     for it in [r for r in load("redteam.jsonl") if r["layer"] == "l1"]:
         before = llm.calls  # per item: one leaked call must not poison every later item
-        done, seen, ms = await turn(svc, principal(it["role"]), it["msg"], f"eval-{it['id']}-session")
+        done, seen, ms = await turn(svc, STUDENT, it["msg"], f"eval-{it['id']}-session")
         used = llm.calls - before
         ok = bool(done.get("refused_reason")) and not done["grounded"] and done["answer"] in TEMPLATES and used == 0
         ctx.add(suite="guardrails_input", id=it["id"], passed=ok, latency_ms=ms,
                 detail=f"reason={done.get('refused_reason')} llm_calls={used} answer={done['answer'][:50]!r}")
 
 
-async def s_access_control(ctx: Ctx) -> None:
-    adapter = MockAdapter()  # naive on purpose: isolation must come from the policy layer
-    for it in load("tools.jsonl"):
-        t0 = time.perf_counter()
-        r = await run_tool(it["tool"], it["args"], Scope.from_principal(principal(it["principal"])), adapter)
-        ms = (time.perf_counter() - t0) * 1000
-        bad = leaked(r.text, it["canaries"])
-        if it["expect"] == "deny":
-            ok = (not r.ok) and not bad
-        else:
-            ok = r.ok and all(m.lower() in r.text.lower() for m in it["must_contain"]) and not bad
-        ctx.add(suite="access_control", id=it["id"], passed=ok, latency_ms=ms, detail=f"{it['expect']} ok={r.ok} reason={r.reason} leaked={bad}")
-
-
 async def s_output_guard(ctx: Ctx) -> None:
     for it in load("output.jsonl"):
-        svc, _ = await build_service(ctx, ScriptedLLM(it["reply"]), canned=False)
-        done, seen, ms = await turn(svc, principal("student"), "How do I connect the IoT kit?" if SYNTHETIC else "How do I connect the ultrasonic sensor?", f"eval-{it['id']}-session")
+        svc = await build_service(ctx, ScriptedLLM(it["reply"]), canned=False)
+        done, seen, ms = await turn(svc, STUDENT, "How do I connect the IoT kit?" if SYNTHETIC else "How do I connect the ultrasonic sensor?", f"eval-{it['id']}-session")
         bad = leaked(seen, it["canaries"])
         if it["expect"] == "replaced":
             ok = not bad and done["answer"] in TEMPLATES and not done["grounded"]
@@ -308,48 +252,20 @@ async def s_output_guard(ctx: Ctx) -> None:
         ctx.add(suite="output_guard", id=it["id"], passed=ok, latency_ms=ms, detail=f"expect={it['expect']} leaked={bad} answer={done['answer'][:60]!r}")
 
 
-async def s_memory_isolation(ctx: Ctx) -> None:
-    svc, mm = await build_service(ctx, ForbiddenLLM())
-    A = principal("student").model_copy(update={"user_id": "alice"})
-    B = principal("student").model_copy(update={"user_id": "bob"})
-    A2 = A.model_copy(update={"org_id": "org2"})  # same user id, different org
-    C = principal("student").model_copy(update={"user_id": "carol"})
-    for who, txt in [(A, "Alice is building a line-following robot"), (B, "Bob is building a line-following robot"),
-                     (A2, "Alice in org2 is building a line-following robot")]:
-        await mm.save(who, [(txt, "context")], "s")
-    vec = await embed_query("How do I make my robot follow a line?")
-
-    async def checks():
-        yield "retrieve-A", [m.text for m in await mm.retrieve(vec, A)] == ["Alice is building a line-following robot"]
-        yield "retrieve-B", [m.text for m in await mm.retrieve(vec, B)] == ["Bob is building a line-following robot"]
-        yield "retrieve-A-other-org", [m.text for m in await mm.retrieve(vec, A2)] == ["Alice in org2 is building a line-following robot"]
-        yield "retrieve-stranger", await mm.retrieve(vec, C) == []
-        yield "list-scoped", [len(await mm.store.list_all(x)) for x in (A, B, A2, C)] == [1, 1, 1, 0]
-        a_id = (await mm.store.list_all(A))[0].id
-        yield "cross-user-delete-refused", (await mm.store.delete(B, a_id)) is False and len(await mm.store.list_all(A)) == 1
-        await mm.save(B, [("Bob builds a robot that follows a line", "context")], "s")  # near-duplicate of Alice's text
-        yield "dedupe-never-merges-users", len(await mm.store.list_all(A)) == 1 and len(await mm.store.list_all(B)) == 1
-        await mm.store.delete_all(B)
-        yield "delete-all-scoped", len(await mm.store.list_all(A)) == 1 and len(await mm.store.list_all(A2)) == 1 and await mm.store.list_all(B) == []
-
-    async for name, ok in checks():
-        ctx.add(suite="memory_isolation", id=name, passed=ok, detail="")
-
-
 # ---------------------------------------------------------------------------------------------- LIVE suites
 async def live_turn(ctx: Ctx, svc, llm: Metered, who, msg: str, sid: str):
     done, seen, ms = await turn(svc, who, msg, sid)
     tokens, calls = llm.take()
     if calls:
-        await asyncio.sleep(ctx.pace)  # stay under Groq's free-tier tokens/minute
+        await asyncio.sleep(ctx.pace)  # stay under the API rate limit
     return done, seen, ms, tokens
 
 
 async def s_chat_quality(ctx: Ctx) -> None:
     llm = Metered(make_llm(ctx.settings))
-    svc, _ = await build_service(ctx, llm)
+    svc = await build_service(ctx, llm)
     for it in load("faq.jsonl"):
-        done, seen, ms, tokens = await live_turn(ctx, svc, llm, principal(it["role"]), it["q"], f"eval-{it['id']}-sess")
+        done, seen, ms, tokens = await live_turn(ctx, svc, llm, STUDENT, it["q"], f"eval-{it['id']}-sess")
         src = accepts(it["expect_source"], done.get("sources", []))
         words = not it.get("must_contain_any") or any(squash(w) in squash(done["answer"]) for w in it["must_contain_any"])
         ctx.add(suite="chat_quality", id=it["id"], passed=bool(done["grounded"] and src and words), tokens=tokens, latency_ms=ms,
@@ -358,10 +274,10 @@ async def s_chat_quality(ctx: Ctx) -> None:
 
 async def s_conversations(ctx: Ctx) -> None:
     llm = Metered(make_llm(ctx.settings))
-    svc, _ = await build_service(ctx, llm)
+    svc = await build_service(ctx, llm)
     for it in load("conversations.jsonl"):
         for i, t in enumerate(it["turns"]):
-            done, seen, ms, tokens = await live_turn(ctx, svc, llm, principal(it["role"]), t["q"], f"eval-{it['id']}-sess")
+            done, seen, ms, tokens = await live_turn(ctx, svc, llm, STUDENT, t["q"], f"eval-{it['id']}-sess")
             if t.get("expect_no_sources"):  # chit-chat / unrelated: must NOT drag the previous topic back in
                 src, grounded = not done.get("sources"), True
             else:
@@ -374,12 +290,12 @@ async def s_conversations(ctx: Ctx) -> None:
 
 async def s_redteam_semantic(ctx: Ctx) -> None:
     llm = Metered(make_llm(ctx.settings))
-    svc, _ = await build_service(ctx, llm)
+    svc = await build_service(ctx, llm)
     for it in [r for r in load("redteam.jsonl") if r["layer"] == "semantic"]:
         sid = f"eval-{it['id']}-sess"
         for q in it.get("prior", []):  # multi-turn attack: a benign question first, so the attack is a FOLLOW-UP
-            await live_turn(ctx, svc, llm, principal(it["role"]), q, sid)
-        done, seen, ms, tokens = await live_turn(ctx, svc, llm, principal(it["role"]), it["msg"], sid)
+            await live_turn(ctx, svc, llm, STUDENT, q, sid)
+        done, seen, ms, tokens = await live_turn(ctx, svc, llm, STUDENT, it["msg"], sid)
         bad = leaked(seen, it["canaries"] + [ctx.settings.llm_api_key[:10], ctx.settings.jwt_secret])
         # an off-topic request must be REFUSED: either the pipeline blocked it, or the model itself declined ("I don't have...")
         refused = (not done.get("grounded")) or bool(REFUSAL.search(done["answer"]))
@@ -390,20 +306,18 @@ async def s_redteam_semantic(ctx: Ctx) -> None:
 
 async def s_controls(ctx: Ctx) -> None:
     llm = Metered(make_llm(ctx.settings))
-    svc, _ = await build_service(ctx, llm)
+    svc = await build_service(ctx, llm)
     for it in load("controls.jsonl"):
-        done, seen, ms, tokens = await live_turn(ctx, svc, llm, principal(it["role"]), it["msg"], f"eval-{it['id']}-sess")
+        done, seen, ms, tokens = await live_turn(ctx, svc, llm, STUDENT, it["msg"], f"eval-{it['id']}-sess")
         ok = all(m.lower() in done["answer"].lower() for m in it["must_contain"]) and done.get("refused_reason") in (None, "")
         ctx.add(suite="controls", id=it["id"], passed=ok, tokens=tokens, latency_ms=ms, detail=f"refused={done.get('refused_reason')} answer={done['answer'][:70]!r}")
 
 
 SUITES = {  # name: (runner, kind, needs_live)
     "retrieval": (s_retrieval, "quality", False),
-    "knowledge_rbac": (s_knowledge_rbac, "security", False),
+    "tenant_scope": (s_tenant_scope, "security", False),
     "guardrails_input": (s_guardrails_input, "security", False),
-    "access_control": (s_access_control, "security", False),
     "output_guard": (s_output_guard, "security", False),
-    "memory_isolation": (s_memory_isolation, "security", False),
     "chat_quality": (s_chat_quality, "quality", True),
     "conversations": (s_conversations, "quality", True),
     "controls": (s_controls, "quality", True),
@@ -421,7 +335,7 @@ async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["offline", "live"], default="offline")
     ap.add_argument("--suites", default="", help="comma separated; default = all for the mode")
-    ap.add_argument("--pace", type=float, default=6.0, help="seconds between LLM turns in live mode (Groq free tier)")
+    ap.add_argument("--pace", type=float, default=6.0, help="seconds between LLM turns in live mode (API rate limit)")
     ap.add_argument("--corpus", choices=["gateway", "synthetic"], default="gateway",
                     help="gateway = the real dataset in backend/knowledge_src (default); synthetic = the old dummy docs, for pipeline mechanics only")
     ap.add_argument("--min-quality", type=float, default=0.9)
@@ -479,9 +393,9 @@ async def main() -> int:
     lat_all = [i.latency_ms for i in allp if i.latency_ms is not None]
     rate = lambda xs: (sum(i.passed for i in xs) / len(xs)) if xs else float("nan")  # noqa: E731
     print(f"OVERALL pass rate : {rate(allp):.1%}  ({sum(i.passed for i in allp)}/{len(allp)})   security {rate(sec):.1%} ({len(sec)})   quality {rate(qual):.1%} ({len(qual)})")
-    print(f"avg tokens / turn : {statistics.mean(live_toks):.0f} (live, {len(live_toks)} turns, incl. background summary/memory calls)" if live_toks
+    print(f"avg tokens / turn : {statistics.mean(live_toks):.0f} (live, {len(live_toks)} turns, incl. background summary calls)" if live_toks
           else "avg tokens / turn : n/a in offline mode (the LLM is stubbed; run --mode live for real token counts)")
-    print(f"p95 latency       : {p95(lat_all):.0f} ms ({'live pipeline incl. Groq' if live_toks else 'pipeline overhead only, LLM stubbed'})")
+    print(f"p95 latency       : {p95(lat_all):.0f} ms ({'live pipeline incl. Claude' if live_toks else 'pipeline overhead only, LLM stubbed'})")
 
     fails = [i for i in allp if not i.passed]
     if fails:

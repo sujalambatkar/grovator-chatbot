@@ -43,7 +43,7 @@ async def test_it_means_the_sensor_just_discussed_not_the_open_page(retriever): 
     svc = build(retriever, llm, **GENERIC)
     await turn(svc, "how ultrasonic sensor works", "it-ctx-1", page="devices/alcohol_sensor")
     llm.calls.clear()
-    d = await turn(svc, "how it calculate distance", "it-ctx-1", page="devices/alcohol_sensor")
+    await turn(svc, "how it calculate distance", "it-ctx-1", page="devices/alcohol_sensor")
     assert llm.calls and llm.calls[0][0]["content"] == EXPLAIN_SYSTEM
     notes = llm.calls[0][-1]["content"]
     assert "Ultrasonic Sensor" in notes and "Alcohol" not in notes, notes[:200]

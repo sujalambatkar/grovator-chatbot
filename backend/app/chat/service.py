@@ -1,8 +1,7 @@
 """Chat pipeline. One async event generator feeds both /chat and /chat/stream.
 
 L1 input guardrails -> budget -> L2 semantic cache -> L3 router (or free shortcut) ->
-(my_data: scoped read-only tools | faq: L4 retrieval + memory -> L5 compression -> L6 answer) ->
-L7 output guardrails -> L8 post-processing (turn, lazy summary, memory, cache store, usage log).
+L4 retrieval -> L5 compression -> L6 answer -> L7 output guardrails -> L8 post-processing (turn, lazy summary, cache store, usage log).
 """
 import asyncio
 import logging
@@ -16,7 +15,7 @@ from dataclasses import replace as dc_replace
 from typing import Any
 
 from app.chat.budget import OUTPUT_CAP, TurnBudget
-from app.chat.appkb import _YN_START, GENERAL_CUE, AppAnswer, AppKB, Entities, with_health_note
+from app.chat.appkb import GENERAL_CUE, AppAnswer, AppKB, Entities, with_health_note
 from app.chat.splitter import split_questions, strip_greeting
 from app.guardrails.format import is_yes_no, renumber, strip_meta, arithmetic_errors, drop_empty_tail, drop_stray_verdict, mentions_wiring, plain_math, strip_wiring, trim_cut_off
 from app.guardrails.safety import safety_warnings
@@ -24,7 +23,7 @@ from app.chat.canned import CannedAnswers
 from app.chat.cache import SemanticCache, cacheable
 from app.chat.prompting import build_answer_messages
 from app.chat.router import Intent, route_message
-from app.chat.shortcut import DEICTIC, SEQUENCE_Q, _ANAPHORA as _ANAPHORA_WORD, looks_like_data_request, try_shortcut
+from app.chat.shortcut import DEICTIC, SEQUENCE_Q, _ANAPHORA as _ANAPHORA_WORD, try_shortcut
 from app.content.catalog import ContentCatalog, Doc
 from app.config import Settings
 from app.core.abuse import TokenBudget
@@ -34,20 +33,15 @@ from app.guardrails.input import check_input
 from app.guardrails.output import OutputVerdict, check_output, cited_sources, unsupported_parts, unsupported_pins, unsupported_voltages
 from app.llm.llm_client import LLMClient, LLMError
 from app.llm.prompts import (
-    ANSWER_SYSTEM, BUDGET_REPLY, EXPLAIN_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, MY_DATA_REPLY, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
+    ANSWER_SYSTEM, BUDGET_REPLY, EXPLAIN_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
     UNVERIFIED_PIN_REPLY,
 )
-from app.memory.long_term import MemoryManager
 from app.memory.session import MAX_TURNS, SESSION_ID_RE, SessionState, SessionStore, Turn, fold_summary
 from app.rag.compress import compress_hits
 from app.rag.embeddings import embed_query
 from app.rag.hardware import hardware_index
 from app.rag.retriever import HybridRetriever
 from app.rag.tokens import count_tokens, truncate_tokens
-from app.tools.adapter import PlatformDataAdapter
-from app.tools.executor import run_tool
-from app.tools.planner import plan_tool
-from app.tools.types import Scope
 
 log = logging.getLogger("grovator.chat")  # NEVER log raw user text
 
@@ -124,19 +118,14 @@ _REFUSAL = re.compile(r"^\W*(?:i'?m sorry|i[’']?m sorry|sorry|i can(?:no|[’'
 _SINGULAR_REF = re.compile(r"\b(?:it|its|this (?:sensor|module|one|device)|that (?:sensor|module|one|device)|the (?:sensor|module|device))\b", re.I)
 
 
-TOOL_HELP = ("I can look up a student's report, your batches or your schedule. "
-             "Tell me which one, for example: \"Show Aarav's report\".")
-
-
 class ChatService:
     def __init__(
         self, llm: LLMClient, retriever: HybridRetriever, sessions: SessionStore, settings: Settings,
-        memory: MemoryManager | None = None, budget: TokenBudget | None = None,
-        adapter: PlatformDataAdapter | None = None, cache: SemanticCache | None = None,
+        budget: TokenBudget | None = None, cache: SemanticCache | None = None,
         tracker: UsageTracker | None = None, catalog: ContentCatalog | None = None,
     ) -> None:
         self.llm, self.retriever, self.sessions, self.s = llm, retriever, sessions, settings
-        self.memory, self.budget, self.adapter, self.cache, self.tracker = memory, budget, adapter, cache, tracker
+        self.budget, self.cache, self.tracker = budget, cache, tracker
         self.catalog = catalog
         self.hw = hardware_index(settings.knowledge_dir)  # the gateway dataset: device names -> keys (inert if none)
         self.canned = CannedAnswers(self.hw) if (self.hw.devices and settings.enable_canned) else None
@@ -149,8 +138,6 @@ class ChatService:
             kb = validate(Path(settings.app_knowledge_dir))
             self.appkb = AppKB(kb)
             self.app_text = "\n".join(sec.text for sec in render_all(kb))  # what counts as "documented" for the pin guard
-        if memory is not None:
-            memory.on_usage = lambda p, n: self._record(p, n, "extract")
         self._pending: set[asyncio.Task] = set()
 
     async def drain(self) -> None:
@@ -215,7 +202,7 @@ class ChatService:
         "it" means, so it is reused only for the same sensor."""
         if not session_id or not SESSION_ID_RE.match(session_id):
             return None
-        v = check_input(message, p.role, self.s.max_message_chars)
+        v = check_input(message, self.s.max_message_chars)
         if not v.allowed:
             return None
         text = strip_greeting(v.clean)
@@ -244,7 +231,7 @@ class ChatService:
             yield {"type": "token", "t": chunk}
         await self._persist_turn(p, sid, state, message, answer)
         yield self._done(base, answer, grounded=bool(rec.get("grounded")), sources=list(rec.get("sources") or []), cache_hit="session",
-                         standalone_query=message, memories_used=0, input_tokens=0, output_tokens=0, tokens_total=0,
+                         standalone_query=message, input_tokens=0, output_tokens=0, tokens_total=0,
                          naive_tokens=self._naive(p, None, state, message))
 
     async def _remember_answer(self, p: Principal, sid: str, key: str, ev: dict) -> None:
@@ -252,8 +239,8 @@ class ChatService:
         answers, and answers cut off by the token limit."""
         if not ev.get("tokens_total") or ev.get("refused_reason") or ev.get("truncated") or ev.get("cache_hit") or not ev.get("answer"):
             return
-        if ev.get("tool") or ev.get("intent") not in (Intent.general_tech.value, Intent.platform_faq.value):
-            return   # student data (tools / my_data) is never persisted, and neither is anything that is not a plain knowledge or general answer
+        if ev.get("intent") not in (Intent.general_tech.value, Intent.platform_faq.value):
+            return   # only plain knowledge or general answers are kept
         try:
             state = await self.sessions.get(p.user_id, sid)
             state.answers.pop(key, None)
@@ -280,13 +267,13 @@ class ChatService:
         sid = session_id or uuid.uuid4().hex
         base: dict[str, Any] = {"session_id": sid, "intent": "blocked", "router_tokens": 0}
 
-        # L1: deterministic input guardrails. Blocked messages cost 0 LLM tokens and touch no memory.
-        verdict = check_input(message, p.role, self.s.max_message_chars)
+        # L1: deterministic input guardrails. Blocked messages cost 0 LLM tokens and touch no session.
+        verdict = check_input(message, self.s.max_message_chars)
         if not verdict.allowed:
             yield {"type": "meta", **base}
             yield self._done(base, verdict.reply or UNSAFE_REPLY, grounded=False, refused_reason=verdict.reason)
             return
-        message = verdict.clean  # PII-redacted: the only form that reaches an LLM, memory, cache or logs
+        message = verdict.clean  # PII-redacted: the only form that reaches an LLM, cache or logs
 
         if self.budget and await self.budget.exceeded(p):
             yield {"type": "meta", **base, "intent": "budget"}
@@ -405,7 +392,7 @@ class ChatService:
                 yield {"type": "token", "t": chunk}
             await self._persist_turn(p, sid, state, message, out.text)
             yield self._done(base, out.text, grounded=True, sources=canned.sources, canned=canned.kind, standalone_query=message,
-                             memories_used=0, input_tokens=0, output_tokens=0, tokens_total=0, naive_tokens=base["naive_tokens"])
+                             input_tokens=0, output_tokens=0, tokens_total=0, naive_tokens=base["naive_tokens"])
             return
         # the answer to "Which sensor do you mean?" is just a name ("for alcohol sensor"): the real question is the one before it
         answers_clarification = bool(mentioned and state.turns and state.turns[-1].assistant.startswith(_CLARIFY_STARTS)
@@ -437,9 +424,6 @@ class ChatService:
             recent = [t.user for t in state.turns[-2:]] if self.s.lazy_summary else [t.user for t in state.turns[-1:]]
             route = await route_message(self.llm, self.s, state.summary, recent, message)
             await self._record(p, route.input_tokens + route.output_tokens, "router")
-            if route.intent is Intent.my_data and not looks_like_data_request(message):
-                # the small router is not trusted to start a data lookup on its own (it slipped on "can I get a deleted one back?")
-                route = dc_replace(route, intent=Intent.platform_faq, query=route.query or message)
         base = {"session_id": sid, "intent": route.intent.value, "router_tokens": route.input_tokens + route.output_tokens,
                 "shortcut": route.shortcut, "naive_tokens": naive0}
         yield {"type": "meta", **base}
@@ -460,10 +444,6 @@ class ChatService:
             reply = (route.reply or SMALLTALK_FALLBACK) if route.shortcut else REDIRECT_REPLY
             out = check_output(reply, source_text=reply, secrets=self._secrets(p))  # smalltalk still gets leak/vendor checks
             yield self._done(base, out.text, grounded=False)
-            return
-        if route.intent is Intent.my_data:
-            async for ev in self._my_data(p, message, state.summary, base):
-                yield ev
             return
 
         # platform_faq: retrieval always runs on the standalone (rewritten) query.
@@ -549,14 +529,12 @@ class ChatService:
         # order..."): order questions get whole chunks. The token budget in build_context still applies.
         hits = (await compress_hits(res.hits, [res.vec, *(v for _, v in (also or []))], self.s)
                 if self.s.enable_compression and not asks_order and not self.hw.devices else res.hits)
-        mems = await self._recall(p, res.vec)
         budget = TurnBudget(self.s, spent=base.get("router_tokens", 0))
         messages, used = build_answer_messages(
             # a direct lookup is self-contained: the question carries the device name and the context is that device's guide, so the
             # chat history adds tokens but no information (and leaving it out makes the answer reusable across students)
             summary="" if direct else state.summary, turns=[] if direct else state.turns, hits=hits,
             question=route.query if direct else message,
-            memories=[m.text for m in mems], memory_cap=self.s.memory_prompt_tokens,
             total_budget=min(self.s.answer_total_budget, budget.input_room()) if budget.on else self.s.answer_total_budget,
             context_cap=self.s.context_token_budget,
             system_hint=YES_NO_HINT if is_yes_no(message) else "",
@@ -634,21 +612,19 @@ class ChatService:
         sources = [] if blocked else cited_sources(answer, used)
         truncated = bool(final and final.finish_reason == "length")
 
-        if not blocked:  # never persist a blocked answer into context, summary, memory or cache
+        if not blocked:  # never persist a blocked answer into context, summary or cache
             await self._persist_turn(p, sid, state, message, answer)
-            if use_cache and not mems and not truncated and out.action == "pass" and cacheable(message, answer):
+            if use_cache and not truncated and out.action == "pass" and cacheable(message, answer):
                 if direct and reuse:
                     await self.cache.store(p, vec, route.query, answer, sources, dkey)
                 elif not direct and not had_history:
                     await self.cache.store(p, vec, route.query, answer, sources, version)
-        if mems:
-            self._spawn(self._touch(p, [m.id for m in mems]))
         yield self._done(
             base, answer, grounded=not blocked, refused_reason=out.reason if blocked else None, sources=sources,
             input_tokens=final.input_tokens if final else 0, output_tokens=final.output_tokens if final else 0,
             model=final.model if final else None, truncated=truncated,
             images=(self.appkb.images_for([h.source for h in used[:1]]) if (self.appkb and self.appkb.about_lesson(ents) and not blocked) else []),  # only when the question is about the application
-            standalone_query=route.query, memories_used=len(mems), naive_tokens=naive,
+            standalone_query=route.query, naive_tokens=naive,
             tokens_total=base["router_tokens"] + (final.input_tokens + final.output_tokens if final else 0),
         )
 
@@ -687,8 +663,7 @@ class ChatService:
         await self._persist_turn(p, sid, state, message, out.text)
         yield self._done(base, out.text, grounded=ans.grounded and ans.kind != "not_documented", sources=ans.sources, canned=ans.kind,
                          refused_reason="not_documented" if ans.kind == "not_documented" else None, standalone_query=message,
-                         connection_table=ans.table, block_stack=ans.blocks, code_blocks=ans.code, images=ans.images, footer=ans.footer, memories_used=0,
-                         input_tokens=0, output_tokens=0, tokens_total=0, naive_tokens=base["naive_tokens"])
+                         connection_table=ans.table, block_stack=ans.blocks, code_blocks=ans.code, images=ans.images, footer=ans.footer,                          input_tokens=0, output_tokens=0, tokens_total=0, naive_tokens=base["naive_tokens"])
 
     async def _multi(self, p: Principal, parts: list[str], dropped: int, sid: str, page: str | None) -> AsyncIterator[Event]:
         """Several questions in one message: answer each one (at most MAX_PARTS) and return them together, one heading per question."""
@@ -814,7 +789,7 @@ class ChatService:
             await self._persist_turn(p, sid, state, message, text)
         yield self._done(base, text, grounded=knowledge is not None and not blocked, refused_reason=out.reason if blocked else None, sources=sources or [],
                          input_tokens=fin.input_tokens if fin else 0, output_tokens=fin.output_tokens if fin else 0,
-                         model=fin.model if fin else None, standalone_query=query, memories_used=0, truncated=bool(fin and fin.finish_reason == "length"),
+                         model=fin.model if fin else None, standalone_query=query, truncated=bool(fin and fin.finish_reason == "length"),
                          naive_tokens=self._naive(p, None, state, message),
                          tokens_total=base["router_tokens"] + (fin.input_tokens + fin.output_tokens if fin else 0))
 
@@ -1024,7 +999,7 @@ class ChatService:
             yield {"type": "token", "t": chunk}
         await self._persist_turn(p, sid, state, message, hit.answer)
         yield self._done(base, hit.answer, grounded=True, sources=hit.sources, cache_hit=kind,
-                         standalone_query=hit.question, memories_used=0, input_tokens=0, output_tokens=0,
+                         standalone_query=hit.question, input_tokens=0, output_tokens=0,
                          tokens_total=0, naive_tokens=naive)
 
     async def _persist_turn(self, p: Principal, sid: str, state: SessionState, message: str, answer: str) -> None:
@@ -1046,8 +1021,6 @@ class ChatService:
         else:  # legacy behaviour: summarise every turn
             await self.sessions.save(p.user_id, sid, state)
             self._spawn(self._update_summary(p, sid, message, answer))
-        if self.memory and self.s.enable_long_term_memory and self.memory.should_extract(message):
-            self._spawn(self._remember(p, sid, message))
 
     def _naive(self, p: Principal, page_doc: Doc | None, state: SessionState, message: str) -> int:
         """ESTIMATE of the input a bot WITHOUT retrieval would send for this turn. To answer anything about the
@@ -1059,24 +1032,7 @@ class ChatService:
 
     @staticmethod
     def _secrets(p: Principal) -> list[str]:
-        return [p.user_id, p.org_id, *(x for x in [p.school_id, *p.batch_ids] if x)]
-
-    async def _my_data(self, p: Principal, message: str, summary: str, base: dict) -> AsyncIterator[Event]:
-        """Live data via allow-listed read-only tools. The answer is rendered by code from tool output, so the
-        model can never invent marks. Nothing from this path is written to session, summary or memory."""
-        if self.adapter is None:
-            yield self._done(base, MY_DATA_REPLY, grounded=False, refused_reason="my_data_unavailable")
-            return
-        plan = await plan_tool(self.llm, self.s, message, summary)
-        await self._record(p, plan.tokens, "planner")
-        if plan.tool is None:
-            yield self._done(base, TOOL_HELP, grounded=False, refused_reason="no_tool")
-            return
-        result = await run_tool(plan.tool, plan.args, Scope.from_principal(p), self.adapter)
-        log.info("tool_call tool=%s ok=%s reason=%s", plan.tool, result.ok, result.reason)  # args never logged
-        out = check_output(result.text, source_text=result.text, secrets=self._secrets(p), strict_numbers=True)
-        yield self._done(base, out.text, grounded=result.ok, refused_reason=None if result.ok else result.reason,
-                         tool=plan.tool, router_tokens=base["router_tokens"] + plan.tokens)
+        return [p.user_id, p.org_id]
 
     async def _update_summary(self, p: Principal, sid: str, user_msg: str, answer: str) -> None:
         """Incremental: input is the current summary + ONE turn, never the full history."""
@@ -1087,7 +1043,7 @@ class ChatService:
                 messages=[{"role": "system", "content": SUMMARY_SYSTEM},
                           {"role": "user", "content": f"OLD SUMMARY: {old or '(none)'}\nUSER: {truncate_tokens(user_msg, 100)}\n"
                                                       f"ASSISTANT: {truncate_tokens(answer, 150)}"}],
-                max_tokens=300, temperature=0,
+                max_tokens=300,
             )
             await self._record(p, res.input_tokens + res.output_tokens, "summary")
             new = truncate_tokens(res.text.strip(), self.s.summary_max_tokens)
@@ -1098,25 +1054,3 @@ class ChatService:
             await self.sessions.save(p.user_id, sid, fresh)
         except Exception as exc:  # noqa: BLE001 - background; never break the chat
             log.warning("summary_update_failed %s", type(exc).__name__)
-
-    async def _recall(self, p: Principal, vec: list[float]):
-        """Long-term memory via the same query embedding. Fail-safe: memory must never break a chat."""
-        if not self.memory or not self.s.enable_long_term_memory:
-            return []
-        try:
-            return await self.memory.retrieve(vec, p)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("memory_recall_failed %s", type(exc).__name__)
-            return []
-
-    async def _remember(self, p: Principal, sid: str, message: str) -> None:
-        try:
-            await self.memory.extract_and_save(p, message, sid)
-        except Exception as exc:  # noqa: BLE001 - background
-            log.warning("memory_save_failed %s", type(exc).__name__)
-
-    async def _touch(self, p: Principal, ids: list[str]) -> None:
-        try:
-            await self.memory.store.touch(p, ids)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("memory_touch_failed %s", type(exc).__name__)

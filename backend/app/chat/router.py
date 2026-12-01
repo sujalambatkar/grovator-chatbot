@@ -14,7 +14,6 @@ log = logging.getLogger("grovator.router")
 
 class Intent(str, Enum):
     platform_faq = "platform_faq"
-    my_data = "my_data"
     general_tech = "general_tech"
     smalltalk = "smalltalk"
     off_topic = "off_topic"
@@ -46,7 +45,7 @@ async def route_message(llm: LLMClient, s: Settings, summary: str, last_users: l
             model=s.router_model,
             messages=[{"role": "system", "content": ROUTER_SYSTEM},
                       {"role": "user", "content": f"{ctx}MESSAGE: {message}"}],
-            max_tokens=250, json_mode=True, temperature=0,
+            max_tokens=250, json_mode=True,
         )
         data = json.loads(res.text)
         intent = Intent(data.get("intent", ""))

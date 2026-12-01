@@ -4,28 +4,24 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.admin import router as admin_router
 from app.api.content import router as content_router
 from app.api.demo import router as demo_router
 from app.content.catalog import ContentCatalog
 from app.api.chat import router as chat_router
-from app.api.memories import router as memories_router
 from app.chat.cache import SemanticCache
 from app.chat.service import ChatService
 from app.core.abuse import RateLimiter, TokenBudget
 from app.core.usage import UsageTracker
 from app.config import get_settings, production_problems
 from app.llm.llm_client import make_llm
-from app.memory.long_term import MemoryManager, MemoryStore
 from app.memory.session import SessionStore, make_redis
 from app.rag.ingest import ingest
 from app.rag.retriever import HybridRetriever
 from app.rag.store import KnowledgeStore, make_client
-from app.tools.mock_adapter import MockAdapter
 
 
 def create_app(llm=None, retriever: HybridRetriever | None = None, redis=None, auto_ingest: bool = True,
-               adapter=None, settings=None) -> FastAPI:
+               settings=None) -> FastAPI:
     settings = settings or get_settings()
     if problems := production_problems(settings):
         raise RuntimeError("Refusing to start in production:\n - " + "\n - ".join(problems))
@@ -45,12 +41,8 @@ def create_app(llm=None, retriever: HybridRetriever | None = None, redis=None, a
         sessions = SessionStore(rds, settings.session_ttl_s)
         app.state.limiter = RateLimiter(rds)
         budget = TokenBudget(rds, settings.daily_token_budget_user, settings.daily_token_budget_org)
-        data = adapter if adapter is not None else (MockAdapter() if settings.platform_adapter == "mock" else None)
         llm_client = llm or make_llm(settings)
-        mem_store = MemoryStore(r.store.client, settings.memory_collection)
-        await mem_store.ensure()
-        app.state.service = ChatService(llm_client, r, sessions, settings, MemoryManager(mem_store, llm_client, settings),
-                                       budget=budget, adapter=data, cache=SemanticCache(rds, settings),
+        app.state.service = ChatService(llm_client, r, sessions, settings, budget=budget, cache=SemanticCache(rds, settings),
                                        tracker=UsageTracker(rds, settings.usage_log_dir), catalog=catalog)
         app.state.catalog = catalog
         app.state.budget = budget
@@ -68,8 +60,6 @@ def create_app(llm=None, retriever: HybridRetriever | None = None, redis=None, a
 
         app.mount("/media", StaticFiles(directory=Path(settings.app_knowledge_dir) / "media"), name="media")
     app.include_router(chat_router)
-    app.include_router(memories_router)
-    app.include_router(admin_router)
     app.include_router(content_router)
     app.include_router(demo_router)
 

@@ -1,4 +1,4 @@
-"""Rule-based PII / sensitive-content detection (0 LLM tokens). Phase 4 reuses this for input/output guardrails."""
+"""Rule-based PII detection and redaction (0 LLM tokens), used by the input and output guardrails."""
 import re
 
 _HARD: dict[str, re.Pattern] = {
@@ -11,25 +11,9 @@ _HARD: dict[str, re.Pattern] = {
     "credential": re.compile(r"\b(?:(?:password|passcode|passwd|secret|token)\b\s*(?:is|was|=|:)\s*\S+|(?:pin|otp)\b\s*(?:is|was|=|:)\s*\d{3,8}\b)", re.I),
 }
 
-# Not machine identifiers, but must never be written to long-term memory (esp. for school students).
-_SENSITIVE: dict[str, re.Pattern] = {
-    "health": re.compile(
-        r"\b(?:diagnos\w*|asthma|diabet\w*|epilep\w*|adhd|autis\w*|allerg\w*|medicine|medication|"
-        r"disabilit\w*|anxiety|depress\w*|surgery|therap\w*|illness|sick)\b", re.I),
-    # First- AND third-person: the extractor rewrites memories in third person ("Student's mother ...").
-    "personal": re.compile(
-        r"\b(?:my name is|(?:name|called) is|i live (?:in|at)|lives (?:in|at)|(?:home )?address|"
-        r"mom|mother|dad|father|parents?|brother|sister|family|birthday|age is|\d{1,2} years old|"
-        r"phone number|lives with)\b", re.I),
-}
-
 
 def detect_pii(text: str) -> list[str]:
     return [name for name, rx in _HARD.items() if rx.search(text)]
-
-
-def detect_sensitive(text: str) -> list[str]:
-    return detect_pii(text) + [name for name, rx in _SENSITIVE.items() if rx.search(text)]
 
 
 def redact(text: str) -> str:

@@ -1,4 +1,4 @@
-// End-to-end: the real Next.js demo page + widget in headless Chromium  <->  the real FastAPI app (dev fake LLM, no Groq quota).
+// End-to-end: the real Next.js demo page + widget in headless Chromium  <->  the real FastAPI app (dev fake LLM, no API quota).
 // Run: NEXT_PUBLIC_CHATBOT_API_URL=http://localhost:8765 npm run build && npm run e2e
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -66,17 +66,12 @@ try {
 
   const { ctx, page, errors } = await open(browser);
 
-  await step("page loads with the course content, no token box and no role switch", async () => {
+  await step("page loads with the course content and no token box", async () => {
     assert.equal(await page.getByTestId("token-input").count(), 0);
-    assert.equal(await page.getByTestId("role-student").count() + await page.getByTestId("role-teacher").count(), 0);
     assert.match(await page.getByTestId("article-title").innerText(), /Sensor|Gateway|Guide|Module|Motor|Buzzer|Keypad|Camera|Servo|Pump|LCD|LED|DHT|IR|Pulse/i);
     const nav = await page.getByTestId("nav").innerText();
     for (const g of ["Gateway", "Sensors and modules", "Concepts"]) assert.match(nav, new RegExp(g, "i"));
     await page.screenshot({ path: path.join(OUT, "01-page.png") });
-  }, page);
-
-  await step("student never sees teacher-only pages in the navigation", async () => {
-    assert.doesNotMatch(await page.getByTestId("nav").innerText(), /Class Dashboard|Report Builder|School Administration/);
   }, page);
 
   await step("chat is open with suggestions that match the page", async () => {
@@ -84,7 +79,6 @@ try {
     assert.match(await page.getByTestId("article-title").innerText(), /Ultrasonic Sensor/);
     await page.getByTestId("new-chat").click();
     assert.match(await page.getByTestId("welcome").innerText(), /How do I connect the Ultrasonic Sensor to the gateway\?/);
-    assert.equal(await page.getByTestId("memory-toggle").count(), 0, "memory panel hidden in the demo");
   }, page);
 
   await step("a suggested question names its sensor and is answered with its source (the open page itself is not used)", async () => {
