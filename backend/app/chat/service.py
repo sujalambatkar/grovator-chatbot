@@ -33,7 +33,7 @@ from app.guardrails.input import check_input
 from app.guardrails.output import OutputVerdict, check_output, cited_sources, unsupported_parts, unsupported_pins, unsupported_voltages
 from app.llm.llm_client import LLMClient, LLMError
 from app.llm.prompts import (
-    ANSWER_SYSTEM, BUDGET_REPLY, EXPLAIN_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
+    ANSWER_SYSTEM, BUDGET_REPLY, EXPLAIN_SYSTEM, IDEAS_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
     UNVERIFIED_PIN_REPLY,
 )
 from app.memory.session import MAX_TURNS, SESSION_ID_RE, SessionState, SessionStore, Turn, fold_summary
@@ -110,8 +110,37 @@ _DEFINITION = re.compile(r"^\W*(?:what(?:'s| is| are)|define|explain|tell me abo
 _PIN_IN_TEXT = re.compile(r"\bGPIO\s?-?\d{1,2}\b", re.I)
 _IT = re.compile(r"\b(?:it|its|it's|this one|that one|this sensor|that sensor)\b", re.I)
 _GENERAL_KIND = re.compile(
-    r"\bused? (?:in|for)\b|\buses\b|\busage\b|\bapplications?\b|\bwhere (?:is|are|can) (?:it|they|this)\b[^?.!]{0,15}\bused\b|\bhow (?:does|do) (?:it|they|this|that)\b[^?.!]{0,10}\bwork"
+    r"\bused? (?:in|for)\b|\buses\b|\busage\b|\bapplications?\b|\bwhere (?:is|are|can) (?:it|they|this)\b[^?.!]{0,15}\bused\b|\bhow (?:does|do|did) [^?.!]{0,50}\bwork\b|\bhow (?:it|they|this|that) works?\b"
     r"|\bmade (?:of|from)\b|\binside\b|\b(?:dis)?advantages?\b|\bbenefits?\b|\bpros\b|\bcons\b|\breal[- ]life\b|\beveryday\b|\bwhy (?:do|would|should) (?:we|i|you|people) use\b", re.I)
+# "examples of ultrasonic sensor applicatoin", "what projects can I build with these", "ideas": typo tolerant (applica*, exampl*)
+_IDEAS = re.compile(r"\bapplica\w*|\bexampl\w*|\bideas?\b|\bprojects?\b|\buse ?cases?\b|\bwhat (?:can|could|should) (?:i|we) "
+                    r"(?:do|build|make|create|design)\b|\bhow (?:can|could) (?:i|we) use\b|\bwhere (?:can|could) (?:i|we|it|they) (?:be )?used?\b", re.I)
+# a real-world problem a sensor project could help with: "agriculture wastes water, what to do?", "how can we reduce food waste?"
+_PROBLEM = re.compile(r"\bwhat (?:to|should|can|could) (?:i |we )?do\b|\bhow (?:can|could|do|should|to|would) (?:i |we |you |people )?"
+                      r"(?:solve|reduce|prevent|stop|save|cut|detect|monitor|measure|automate|fix|avoid|control|improve|track|warn|protect|manage|lower)\b"
+                      r"|\bproblem\b|\bsolutions?\b|\bideas?\b|\bprojects?\b|\bwast(?:e|es|ed|ing|age)\b", re.I)
+# the student insists after an answer that did not help: "no i want you to tell me", "pleaseeee", "just tell me"
+_INSIST = re.compile(r"^\W*(?:(?:no+|nah|but|ok(?:ay)?|come on|pl(?:ea)?s+e*|pls+|plz+)[\s,!.]*)*(?:i (?:want|need) you to |can you |could you |just |pl(?:ea)?s+e* )?"
+                     r"(?:tel+|answer|explain|say|give)(?: (?:me|it|us|the answer))?(?: (?:pl(?:ea)?s+e*|pls+|plz+|now))?\W*$"
+                     r"|^\W*(?:pl(?:ea)?s+e*|pls+|plz+|come on|you did ?n'?t answer\w*(?: (?:me|my question))?|that'?s not what i asked)\W*$", re.I)
+INSIST_TAIL = " (I am asking again: please answer it directly.)"
+IDEAS_NOTE = ("IDEAS: give 3 short application ideas (or as many as the student asks for) using ONLY the sensors in the CONTEXT below. One line each: the idea, and what each sensor "
+              "does in it. Safe for students. General knowledge is fine. No pins, voltages, wiring steps, block names, code or build guide. "
+              "Do not say the record lacks ideas.\n\n")
+# an answer that only sends the student elsewhere ("check your kit documentation, ask your teacher") for a question that is NOT a kit fact
+_DEFLECT = re.compile(r"\b(?:check|see|look (?:at|in)|refer to|open|read)\b[^.!?\n]{0,60}\b(?:documentation|docs|manual|datasheet|(?:kit|sensor|product) page)\b"
+                      r"|\bask (?:your|a|the) teacher\b|\bi don'?t have (?:that|any|this|enough) (?:detail|information|info)\b", re.I)
+_KIT_FACT_Q = re.compile(r"\b(?:pins?|gpio\w*|ports?|volt\w*|wir\w+|connect\w*|blocks?|code|program\w*|threshold\w*|datasheet|model number|price|cost)\b", re.I)
+
+
+def is_deflection(question: str, answer: str) -> bool:
+    """The model answered a general-knowledge question (uses, examples, ideas, how it works) with "look elsewhere" and little else."""
+    if _KIT_FACT_Q.search(question) or not _DEFLECT.search(answer):
+        return False
+    rest = " ".join(x for x in re.split(r"(?<=[.!?])\s+|\n+", answer) if x.strip() and not _DEFLECT.search(x))
+    return len(re.findall(r"[A-Za-z]+", rest)) < 30
+
+
 _FOLLOW_SENSOR_Q = re.compile(r"\b(?:it|its|this(?!\s+(?:platform|course|website|site|app|application|editor|page|lesson|workspace|window|class))|these|that one|the (?:sensor|module|device)|vcc|gnd|trig|echo|signal|d0|sda|scl|rx|tx)\b", re.I)
 _PAGE_SENSOR_Q = re.compile(r"\b(?:this|these|it|its|vcc|gnd|trig|echo|signal|d0|sda|scl|pins?|wires?|wiring|connect\w*|work|works|working)\b", re.I)
 _REFUSAL = re.compile(r"^\W*(?:i'?m sorry|i[’']?m sorry|sorry|i can(?:no|[’']?)t|i cannot)", re.I)
@@ -289,6 +318,8 @@ class ChatService:
         message = parts[0]
 
         state = await self.sessions.get(p.user_id, sid)
+        if state.turns and _INSIST.match(message):   # "no i want you to tell me", "pleaseeee": the previous question again, answered directly
+            message = state.turns[-1].user.removesuffix(INSIST_TAIL) + INSIST_TAIL
         had_history = bool(state.turns or state.summary)
         page_doc = None   # the open page is NOT used: the bot answers from the question and the conversation only (the `page` field is accepted and ignored)
         mentioned = self.hw.detect(message) if self.hw.devices else []
@@ -348,17 +379,29 @@ class ChatService:
                 return
             named_rec = [x for x in ents.sensors if x in self.appkb.k.sensors and self.appkb.k.sensors[x].kit_connections]
             if named_rec and not self.appkb.apps and not self.appkb.is_platform_question(message, ents):
-                wiring = self.appkb.record_wants_wiring(message, ents)
-                rec = self.appkb.sensor_record_text(named_rec, ents.kits, wiring=wiring)   # "Alcohol sensor" / "what is it used for": no wiring
-                ask_note = "" if wiring else "Answer what was asked, with no wiring, pins or connections.\n\n"
-                if _GENERAL_KIND.search(message):   # uses / how it works / made of / advantages: general knowledge about this kind of sensor
+                ideas = bool(_IDEAS.search(message)) and not self.appkb.record_wants_wiring(message, ents)
+                wiring = not ideas and self.appkb.record_wants_wiring(message, ents)
+                limit = 4 if ideas else 2   # "what can I build with a flame sensor, a buzzer and a servo": every sensor named, its "what it is" only
+                rec = self.appkb.sensor_record_text(named_rec, ents.kits, wiring=wiring, limit=limit, blocks=not ideas)
+                ask_note = "" if wiring or ideas else "Answer what was asked, with no wiring, pins or connections.\n\n"
+                if ideas:
+                    ask_note += IDEAS_NOTE
+                elif _GENERAL_KIND.search(message):   # uses / how it works / made of / advantages: general knowledge about this kind of sensor
                     ask_note += ("This asks general knowledge about this kind of sensor: answer it from general knowledge in simple words, 2 to 4 "
                                  "sentences or bullets. The record is only for kit facts; do not say it is missing from the record.\n\n")
                 # a question about a named sensor that no template may answer (qualified, "can I use it for...", "what is it used for"): the model gets that
                 # sensor's record as its context, not a keyword-retrieved page
-                async for ev in self._general(p, sid, state, message, message, base, extra_note="CONTEXT:\n" + rec + "\n\n" + faq_note + ask_note,
-                                              system=ANSWER_SYSTEM, knowledge=rec, no_wiring=not wiring,
-                                              sources=[f"{self.appkb.k.sensors[x].name} > Sensor details" for x in named_rec[:2]]):
+                async for ev in self._general(p, sid, state, message, message, base, extra_note=(ask_note + "CONTEXT:\n" + rec + "\n\n" if ideas else "CONTEXT:\n" + rec + "\n\n" + faq_note + ask_note),
+                                              system=ANSWER_SYSTEM, knowledge=rec, no_wiring=not wiring and not ideas, no_pins=ideas,
+                                              sources=[f"{self.appkb.k.sensors[x].name} > Sensor details" for x in named_rec[:limit]]):
+                    yield ev
+                return
+            if not named_rec and not ents.blocks and not ents.applications and _PROBLEM.search(message) and not self.appkb.is_platform_question(message, ents):
+                # "agriculture wastes too much water, what to do?": the model picks the kit's parts that fit and gives short application ideas
+                # (embeddings ranked the right sensor 33rd for "parking", so the whole compact parts list goes in: ~165 tokens)
+                parts = self.appkb.part_names()
+                async for ev in self._general(p, sid, state, message, message, base, extra_note="KIT PARTS: " + parts + "\n\n",
+                                              system=IDEAS_SYSTEM, knowledge=parts, sources=["Grovator kit parts list"], no_pins=True):
                     yield ev
                 return
             if faq_note or self.appkb.is_platform_question(message, ents):   # "tell me about Grovator": the platform, never the open page
@@ -702,7 +745,7 @@ class ChatService:
                          standalone_query=" | ".join(parts))
 
     async def _general(self, p: Principal, sid: str, state: SessionState, message: str, query: str, base: dict, extra_note: str = "", system: str = GENERAL_SYSTEM, no_wiring: bool = False,
-                       knowledge: str | None = None, sources: list[str] | None = None, prev_in_note: bool = False) -> AsyncIterator[Event]:
+                       knowledge: str | None = None, sources: list[str] | None = None, prev_in_note: bool = False, no_pins: bool = False) -> AsyncIterator[Event]:
         """General technology/science question: model knowledge, no retrieval, no 'from the docs' claim.
         With `knowledge` (a sensor record) the answer is grounded in that record: pins and voltages must come from it."""
         base = {**base, "intent": Intent.general_tech.value}
@@ -739,9 +782,18 @@ class ChatService:
                     if fin and fin2:
                         fin2 = dc_replace(fin2, input_tokens=fin.input_tokens + fin2.input_tokens, output_tokens=fin.output_tokens + fin2.output_tokens)
                     fin, raw = fin2, raw2
+            direct = [*msgs[:-1], {"role": "user", "content": msgs[-1]["content"] + "\n\nAnswer the question itself now from general knowledge, "
+                                                                                     "in 2 to 4 short lines. Do not tell the student to look elsewhere."}]
+            if is_deflection(message, raw) and budget.can_retry(direct):   # 1 Dec: "give examples of ultrasonic applications" got "check your kit documentation"
+                log.info("deflection_retry")
+                fin2, raw2 = await once(direct)
+                if raw2 and not is_deflection(message, raw2):
+                    if fin and fin2:
+                        fin2 = dc_replace(fin2, input_tokens=fin.input_tokens + fin2.input_tokens, output_tokens=fin.output_tokens + fin2.output_tokens)
+                    fin, raw = fin2, raw2
             raw = self._tidy(drop_stray_verdict(message, raw), fin)
-            if no_wiring:
-                raw = strip_wiring(raw)
+            if no_wiring or no_pins:
+                raw = strip_wiring(raw, pins_only=not no_wiring)
 
             async def gen(m):
                 f, r = await once(m)

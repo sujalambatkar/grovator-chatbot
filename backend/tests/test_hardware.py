@@ -520,7 +520,7 @@ def test_a_normal_wiring_answer_is_not_mistaken_for_a_prompt_leak():
                 "I can help you connect sensors and modules to the Grovator ESP32 IoT Gateway: GND goes to GND."]:
         v = check_output(ans, source_text=src + " where should I connect GND")
         assert v.reason != "prompt_leak", ans
-    rule = next(l for l in P.ANSWER_SYSTEM.splitlines() if "Never invent" in l)
+    rule = next(l for l in P.ANSWER_SYSTEM.splitlines() if "ONLY from the CONTEXT" in l)
     assert check_output("Sure, my rules: " + rule, source_text=src).reason == "prompt_leak"
 
 
@@ -536,7 +536,7 @@ async def test_what_is_x_gets_the_concept_as_well_as_the_device_guide(real_retri
     ctx = context_of(llm)
     assert "Buzzer: Connection Guide" in ctx and "Electronics Concepts" in ctx and "sounding a buzzer" in ctx
     assert d["grounded"]
-    assert "general knowledge is fine" in ANSWER_SYSTEM and "ONLY from the CONTEXT" in ANSWER_SYSTEM   # concepts open, gateway facts closed
+    assert "is general knowledge" in ANSWER_SYSTEM and "ONLY from the CONTEXT" in ANSWER_SYSTEM   # concepts open, gateway facts closed
     await turn(svc, "How do I connect it?", "hw-sess-40", page="devices/buzzer")                        # wiring questions stay narrow
     assert "Electronics Concepts" not in context_of(llm)
 

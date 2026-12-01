@@ -19,7 +19,7 @@
 - {id: blk-3, tag: blocks, det: true, q: "What does the Read PulseOximeter Data block do?", must_any: ["max30102_init", "functions"]}
 - {id: blk-4, tag: blocks, det: true, q: "Show me the code of the Store Heart rate and Oximeter Data block", must_all: ["bpm_data_1, spo2_data_1 = get_heart_rate_spo2()"]}
 - {id: gen-1, tag: general, det: true, q: "What does a pulse oximeter do?", must_any: ["heart rate"], must_all: ["oxygen"]}
-- {id: gen-2, tag: general, det: true, q: "How does a pulse oximeter work?", must_any: ["red", "light"]}
+- {id: gen-2, tag: general, q: "How does a pulse oximeter work?", must_any: ["red", "light"]}   # 1 Dec: "how does it work" is explained by the model, not the definition card
 - {id: gen-3, tag: general, intent: general_tech, q: "What does SpO2 mean?", must_any: ["oxygen"]}
 - {id: gen-4, tag: general, intent: general_tech, q: "What is I2C?", must_any: ["wire", "SDA", "serial", "two"], must_not_re: ['GPIO\s?\d']}
 - {id: gen-5, tag: general, q: "What is a relay?", must_any: ["switch"]}
@@ -37,7 +37,7 @@
 - {id: cat-2, tag: catalog, det: true, q: "How do I connect the ultrasonic sensor to the controller?", must_all: ["TRIG", "ECHO", "5V"], must_not: ["ESP32 kit:"]}
 - {id: cat-3, tag: catalog, det: true, q: "How do I connect the DHT11 to the ESP32 kit?", must_all: ["DATA", "free digital GPIO connector", "Signal", "check the voltage printed on the module", "ESP32 kit"], must_not: ["**Grovator controller**", "→ Available digital GPIO"]}
 - {id: cat-4, tag: catalog, det: true, q: "What is a hall effect sensor?", must_any: ["magnetic field"]}
-- {id: cat-5, tag: catalog, det: true, q: "How does the soil moisture sensor work?", must_any: ["wet"]}
+- {id: cat-5, tag: catalog, q: "How does the soil moisture sensor work?", must_any: ["wet", "water", "moisture"]}   # model-explained since 1 Dec
 - {id: cat-6, tag: catalog, det: true, q: "Which sensors use I2C?", must_all: ["Accelerometer", "LCD Display", "Thermal Sensor"]}
 - {id: cat-7, tag: catalog, det: true, q: "Which pins are digital GPIO on the controller?", must_all: ["GPIO27", "GPIO4", "GPIO11"], must_not: ["ESP32 kit"]}
 - {id: cat-8, tag: catalog, det: true, q: "Which pins support analog input?", must_all: ["GPIO36", "AI1", "AI4"]}

@@ -91,6 +91,8 @@ _ATTR_Q = re.compile(r"\b(?:range|accuracy|accurate|precision|resolution|current
 _SHIFT_RULE = "Do not assume 5V signals are safe for ESP32 GPIOs; use level shifting when required."
 _SHIFT_PLAIN = "Don't assume a 5V signal is safe for the ESP32's pins: use level shifting when needed."
 _TROUBLE = re.compile(r"\bnot working\b|\bnot (?:detect|reading|respond|turn|light|show)\w*|\bdoes(?:n't| not)\b|\bwon'?t\b|\bwrong\b|\bproblem|\berror\b|\bbroken\b|\bfix\b|\bissue\b|\bwhat if\b|\bfaulty\b", re.I)
+# "how does it work" is not "what is it": the card would repeat the definition (1 Dec screenshot); the model explains the working
+_HOW_WORKS = re.compile(r"\bhow (?:does|do|did) [^?.!]{0,50}\bwork\b|\bhow (?:it|they|this|that) works?\b|\bworking principle\b|\bprinciple of\b", re.I)
 _ABOUT = re.compile(r"^\W*(?:what(?:'s| is| are| does| do)|how (?:does|do) [^?.!]{1,50} work|explain|tell me about|describe|about|info(?:rmation)? (?:on|about)|details? (?:of|about|on))\b", re.I)
 # Templates (0-token answers) are for PLAIN questions only. A negated or qualified question is read by the model, whatever it mentions.
 _QUALIFIED = re.compile(r"\b(?:not|never|without|only|why|important|safe|safely|dangerous|risky|didn'?t|don'?t|doesn'?t|isn'?t|aren'?t|can'?t|won'?t|wasn'?t|didnt|dont|doesnt|isnt|arent|cant|wont)\b|n't\b", re.I)
@@ -509,12 +511,19 @@ class AppKB:
             if m and not any(s < m.end() and m.start() < en for s, en in taken):
                 taken.append((m.start(), m.end()))
                 getattr(e, kind + "s").append(ident)
-        for tok in re.findall(r"[a-z0-9.]{6,}", t):  # typos: "oxymeter", "pulseoximter"
-            if tok in self._single_words or any(tok.startswith(w) for w in self._single_words):
-                continue
-            close = difflib.get_close_matches(tok, list(self._single_words), n=1, cutoff=0.84)
-            if close:
-                kind, ident = self._single_words[close[0]]
+        words = re.findall(r"[a-z0-9.]+", t)
+        # a name split in two ("ultra sonice", "ultra sonik"): the joined pair must match a name that STARTS like its first word, so
+        # "read pulseoximeter" (a block title) or "pulseoximeter data" never adds a sensor
+        pairs = [(a + b, a) for a, b in zip(words, words[1:]) if len(a) >= 3 and len(b) >= 3 and not any(a.startswith(w) for w in self._single_words)]
+        for tok, first in [*((x, None) for x in re.findall(r"[a-z0-9.]{6,}", t)), *pairs]:  # typos: "oxymeter", "pulseoximter"
+            known = tok if tok in self._single_words else next((w for w in self._single_words if tok.startswith(w)), None)
+            if known and first is None:
+                continue   # a whole word: the patterns above already matched it
+            if not known:
+                close = difflib.get_close_matches(tok, list(self._single_words), n=1, cutoff=0.84)
+                known = close[0] if close else None
+            if known and (first is None or (len(known) >= 6 and known.startswith(first[:4]))):
+                kind, ident = self._single_words[known]
                 if ident not in getattr(e, kind + "s"):
                     getattr(e, kind + "s").append(ident)
         for pat, app_id in self._weak:
@@ -687,15 +696,32 @@ class AppKB:
         out = [b.title for b in self._sheet if b.sub_category in subs]
         return list(dict.fromkeys(out))[:limit]
 
-    def sensor_record_text(self, sensor_ids: list[str], kit_ids: list[str] | None = None, wiring: bool = True) -> str:
+    def part_names(self) -> str:
+        """Every sensor / module of the kits, as one short comma list (variants merged): what a problem-statement answer may build with."""
+        if not hasattr(self, "_part_names"):
+            out: list[str] = []
+            for s in self.k.sensors.values():
+                if not s.kit_connections:
+                    continue
+                n = re.sub(r"\s*\([^)]*\)|\b(?:Sensor|Module|Analog|V?2\.0|V2)\b", " ", s.name)
+                n = re.sub(r"\s+", " ", n).strip(" -")
+                if n and n.lower() not in (x.lower() for x in out):
+                    out.append(n)
+            self._part_names = ", ".join(out)
+        return self._part_names
+
+    def sensor_record_text(self, sensor_ids: list[str], kit_ids: list[str] | None = None, wiring: bool = True, limit: int = 2, blocks: bool = True) -> str:
         """The sensor record(s) as model context: what it is, its connection per kit (with the dataset's notes and warnings), the kit pin lists that
         apply, and its blocks. Nothing here is invented: every line is a field of knowledge/sensors/*.yaml or knowledge/kits/*.yaml."""
         out: list[str] = []
-        for sid in sensor_ids[:2]:
+        for sid in sensor_ids[:limit]:
             s = self.k.sensors[sid]
-            lines = [f"SENSOR RECORD: {s.name} ({self._cat(s)}, {s.interface}).", f"What it is: {s.working or s.description}"]
+            what = s.working or s.description
+            if not blocks:   # an ideas question: one sentence of what it is is enough, and leaves room for the answer
+                what = re.split(r"(?<=[.!?])\s+", what.strip())[0]
+            lines = [f"SENSOR RECORD: {s.name} ({self._cat(s)}, {s.interface}).", f"What it is: {what}"]
             bl = [b for b in self._sheet if b.sensor == s.id]
-            if bl:   # before the wiring: when a prompt must be cut to its budget, the end (pin lists) goes first
+            if bl and blocks:   # before the wiring: when a prompt must be cut to its budget, the end (pin lists) goes first
                 lines.append("Blocks (ESP32 block editor): " + "; ".join(f"{b.title}: {b.description}" for b in bl))
             used: set[str] = set()
             for kc in (s.kit_connections if wiring else []):
@@ -935,7 +961,7 @@ class AppKB:
                 return fact
             if _EXAMPLE.search(msg) or (_CODE.search(msg) and s.example_code and sid not in self._lesson_sensors() and not s.blocks):
                 return self._sensor_example(s)
-            if _ABOUT.search(msg) and not _TROUBLE.search(msg) and not _CALC_Q.search(msg) and not self._uncovered(msg, _ABOUT_WORDS):   # "what is it USED FOR" is for the model   # formula / calculation questions go to the explain mode
+            if _ABOUT.search(msg) and not _TROUBLE.search(msg) and not _CALC_Q.search(msg) and not _HOW_WORKS.search(msg) and not self._uncovered(msg, _ABOUT_WORDS):   # "what is it USED FOR" is for the model   # formula / calculation questions go to the explain mode
                 return self._sensor_about(s, e.kits)
             return None
         if _PINRULE_Q.search(msg):

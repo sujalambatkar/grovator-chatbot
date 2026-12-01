@@ -8,6 +8,7 @@ ANSWER_SYSTEM = _CFG["answer_system"].strip()      # grounded mode (kit facts co
 GENERAL_SYSTEM = _CFG["general_system"].strip()    # general technology / science questions
 REWRITE_SYSTEM = _CFG["rewrite_system"].strip()    # follow-up: simpler / shorter / example / more detail of the previous answer
 EXPLAIN_SYSTEM = _CFG["explain_system"].strip()    # how a sensor measures: principle, formula, worked example (no wiring)
+IDEAS_SYSTEM = _CFG["ideas_system"].strip()        # a real-world problem: application ideas from the kit's parts list
 
 NO_INFO_REPLY = (
     "I don't have that detail yet. Please check your kit documentation or ask your teacher."

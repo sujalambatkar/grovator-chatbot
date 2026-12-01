@@ -106,16 +106,22 @@ def mentions_wiring(text: str) -> bool:
     return bool(_WIRING_WORDS.search(text))
 
 
-def strip_wiring(text: str) -> str:
-    """An explanation of how a sensor measures must not drift into wiring: drop the lines / sentences that talk about pins, power or connections."""
+# idea answers may say "connect the buzzer so it beeps" (an idea, not a wiring step); pin numbers, power pins and wiring steps still go
+_PIN_DETAIL = re.compile(r"\b(?:GPIO ?-?\d*|VCC|GND|VIN|TRIG|ECHO)\b|\b(?i:jumper wires?|breadboard|wiring|pin numbers?|pins? \d+|on pin\b)")
+
+
+def strip_wiring(text: str, pins_only: bool = False) -> str:
+    """An explanation of how a sensor measures must not drift into wiring: drop the lines / sentences that talk about pins, power or connections.
+    pins_only (idea answers): only pin numbers, power pins and wiring steps go; "connect the buzzer to the alarm" stays."""
+    rx = _PIN_DETAIL if pins_only else _WIRING_WORDS
     kept: list[str] = []
     for line in text.split("\n"):
-        if not _WIRING_WORDS.search(line):
+        if not rx.search(line):
             kept.append(line)
             continue
         if re.match(r"^\s*(?:[-*\u2022]|\d{1,2}[.)])\s", line) or line.lstrip().startswith("#"):
             continue   # a list item or heading about wiring: drop it whole
-        sents = [s for s in re.split(r"(?<=[.!?])\s+", line) if not _WIRING_WORDS.search(s)]
+        sents = [s for s in re.split(r"(?<=[.!?])\s+", line) if not rx.search(s)]
         if sents:
             kept.append(" ".join(sents))
     out = re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()

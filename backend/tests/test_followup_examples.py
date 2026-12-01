@@ -63,4 +63,5 @@ async def test_usage_answer_has_no_invented_wiring(retriever):  # noqa: F811
     llm = FakeLLM("**Example: a parking sensor**\n\n1. **Wiring**\n   - Connect TRIG to ESP32 pin 5.\n   - Put an LED on pin 2.\n2. The car beeps faster as it gets closer to the wall.")
     d = await turn(build(retriever, llm, **GENERIC), "give one example for ultrasonic sensor usage", "use-3")
     assert "pin 5" not in d["answer"] and "pin 2" not in d["answer"] and "beeps faster" in d["answer"], d["answer"]
-    assert "no wiring" in llm.calls[-1][-1]["content"].lower()
+    note = llm.calls[-1][-1]["content"].lower()
+    assert "no wiring" in note or "no pins, voltages, wiring steps" in note   # 1 Dec: an example question gets the ideas note, which also forbids wiring
