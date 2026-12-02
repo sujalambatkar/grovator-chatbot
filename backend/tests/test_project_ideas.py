@@ -97,7 +97,7 @@ async def test_a_problem_statement_gets_the_kit_parts_list_and_the_ideas_prompt(
         assert part in p, part
     assert count_tokens(p) * 1.8 + 300 <= 1000, count_tokens(p)
     assert "GPIO" not in p and "Connection to the" not in p
-    assert d["answer"].startswith("1. Smart irrigation")
+    assert d["answer"].startswith("Smart irrigation")   # a one-item list loses its "1."
 
 
 @pytest.mark.asyncio

@@ -143,13 +143,14 @@ def trim_cut_off(text: str) -> str:
     return drop_empty_tail("\n".join(lines).rstrip()) or text
 
 
-_EMPTY_TAIL = re.compile(r"^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$|[-*]\s+\*\*[^*]+\*\*:?\s*$|\d+[.)]\s+\*\*[^*]+\*\*:?\s*$)")
+# a numbered bold item is a heading only with a colon ("1. **Components needed:**"); "1. **Start**" is a block step of a build guide
+_EMPTY_TAIL = re.compile(r"^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$|[-*]\s+\*\*[^*]+\*\*:?\s*$|\d+[.)]\s+\*\*[^*]+(?::\*\*|\*\*:)\s*$)")
 
 
 def drop_empty_tail(text: str) -> str:
     """An item / heading / lead-in with nothing under it ("- **Safety note**", "### Steps", "Then:") is never a good last line, cut off or not."""
     lines = text.rstrip().split("\n")
-    while lines and (not lines[-1].strip() or re.match(r"^\s*(?:[-*]|\d+[.)])\s*$", lines[-1]) or _EMPTY_TAIL.match(lines[-1]) or lines[-1].rstrip().endswith(":")):
+    while lines and (not lines[-1].strip() or re.match(r"^\s*(?:[-*]|\d+[.)])\s*[*_`]*\s*$", lines[-1]) or _EMPTY_TAIL.match(lines[-1]) or lines[-1].rstrip().endswith(":")):
         lines.pop()
     return "\n".join(lines).rstrip()
 
@@ -191,7 +192,44 @@ _META_SENTENCE = re.compile(r"\bCONTEXT\b|\b(?:the|my)\s+context\b|\bcontext\s+(
                             r"|\bprovided\s+(?:context|information|documents?)\b|\b(?:cut off|truncated)\b[^.?!]*\b(?:context|information|notes)\b"
                             r"|\b(?:the|this|its|kit'?s?|sensor'?s?)\s+(?:[\w-]+\s+){0,3}record\b(?!\s*(?:ids?|numbers?|keys?)\b)|\b(?:information|notes|documents?|records?|details?) (?:that )?i (?:have|was given)\b", re.I)
 NO_INFO_SENTENCE = "I don't have that information yet."
-_POINTER = " Please check your kit documentation or ask your teacher."
+_POINTER = " Please ask your teacher."
+
+
+# 1 Dec: students are pointed to their teacher, never to "the kit documentation / datasheet / product page"
+_ELSEWHERE = re.compile(r"\b(?:documentation|docs|datasheet|data sheet|manual|product page|kit page|sensor page)\b", re.I)   # printed labels on the board are real advice
+TEACHER_SENTENCE = "Please ask your teacher."
+
+
+def unnumber_single(text: str) -> str:
+    """A "list" with only item 1 (1 Dec: "1. **Components needed:**" and nothing after it) is not a list: drop the lone number."""
+    items = re.findall(r"(?m)^\s*\d{1,2}[.)]\s", text)
+    if len(items) == 1 and re.search(r"(?m)^\s*1[.)]\s", text):
+        return re.sub(r"(?m)^(\s*)1[.)]\s+", r"\1", text, count=1)
+    return text
+
+
+def teacher_pointer(text: str) -> str:
+    """A sentence that sends the student to documentation becomes "Please ask your teacher." (once per answer)."""
+    if not _ELSEWHERE.search(text):
+        return text
+    lines, said = [], False
+    for line in text.split("\n"):
+        lead = re.match(r"^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+", line)
+        body = line[lead.end():] if lead else line
+        sents = []
+        for sent in re.split(r"(?<=[.!?])\s+", body):
+            if _ELSEWHERE.search(sent):
+                if said:
+                    continue
+                sent, said = TEACHER_SENTENCE, True
+            elif re.search(r"\bask (?:your|the|a) teacher\b", sent, re.I):
+                if said:
+                    continue
+                said = True
+            sents.append(sent)
+        if sents or not body.strip():
+            lines.append((lead.group(0) if lead else "") + " ".join(sents))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def strip_meta(text: str) -> str:

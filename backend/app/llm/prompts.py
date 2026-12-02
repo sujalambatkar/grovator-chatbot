@@ -8,10 +8,11 @@ ANSWER_SYSTEM = _CFG["answer_system"].strip()      # grounded mode (kit facts co
 GENERAL_SYSTEM = _CFG["general_system"].strip()    # general technology / science questions
 REWRITE_SYSTEM = _CFG["rewrite_system"].strip()    # follow-up: simpler / shorter / example / more detail of the previous answer
 EXPLAIN_SYSTEM = _CFG["explain_system"].strip()    # how a sensor measures: principle, formula, worked example (no wiring)
+BUILD_SYSTEM = _CFG["build_system"].strip()        # one project, step by step: parts, connections, blocks (grounded)
 IDEAS_SYSTEM = _CFG["ideas_system"].strip()        # a real-world problem: application ideas from the kit's parts list
 
 NO_INFO_REPLY = (
-    "I don't have that detail yet. Please check your kit documentation or ask your teacher."
+    "I don't have that detail yet. Please ask your teacher."
 )
 
 
@@ -58,8 +59,7 @@ WHO_ARE_YOU_REPLY = "I'm the Grovator Assistant, an AI helper for the Grovator p
 REDIRECT_REPLY = "Thanks for chatting! I can only help with the Grovator gateway: its sensors, modules and wiring. What would you like to know?"
 
 UNVERIFIED_PIN_REPLY = (
-    "I can't confirm that pin or connection from the Grovator gateway documentation, so I won't guess. "
-    "Please use the labels printed on the gateway, check the module's datasheet or ask your teacher."
+    "I can't confirm that pin or connection, so I won't guess. Please ask your teacher."
 )
 
 

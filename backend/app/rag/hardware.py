@@ -220,12 +220,12 @@ class Gateway:
                   "(use level shifting). Re-check the record and the labels printed on the gateway."]
         lines += ["", "# After wiring (next steps)",
                   "Not in the dataset: software or IDE setup, example code or APIs, expected readings, module-specific troubleshooting. "
-                  "Do not invent them; suggest the module datasheet or the teacher."]
+                  "Do not invent them; suggest asking the teacher."]
         lines += ["", "# Troubleshooting (documented checks only)",
                   "1. Wiring follows the labels printed on the gateway. 2. Each pin matches the record. "
                   "3. Module voltage, signal level, current draw and pinout suit the gateway."
                   + (" 4. GPIO32 is used as digital OR analog, not both." if digital else "")
-                  + " Beyond these the dataset has no diagnosis: check the datasheet or ask the teacher."]
+                  + " Beyond these the dataset has no diagnosis: ask the teacher."]
         return "\n".join(lines)
 
     def render_overview(self) -> str:

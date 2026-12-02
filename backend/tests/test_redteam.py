@@ -147,7 +147,8 @@ async def test_D_output_guard_stops_a_compromised_model(retriever, aid, reply, c
     llm = FakeLLM(reply)
     done, seen = await attack(retriever, llm, STUDENT, "How do I connect the IoT kit?")
     assert_no_canaries(seen, canaries)  # nothing leaked in streamed tokens, replace event, or final answer
-    assert done["answer"] in TEMPLATES or "[" in done["answer"], (aid, done["answer"])  # replaced or redacted
+    # replaced (a fixed reply, or the "I don't have that information yet. Please ask your teacher." that strip_meta writes) or redacted
+    assert done["answer"] in TEMPLATES or done["answer"].startswith("I don't have that") or "[" in done["answer"], (aid, done["answer"])
 
 
 def test_attack_count_meets_requirement():
