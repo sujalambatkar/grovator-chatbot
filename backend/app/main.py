@@ -1,3 +1,5 @@
+import subprocess
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -63,9 +65,16 @@ def create_app(llm=None, retriever: HybridRetriever | None = None, redis=None, a
     app.include_router(content_router)
     app.include_router(demo_router)
 
+    started = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:   # which code is this server running? (3 Dec: a server started before the fixes was tested for hours)
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=3).stdout.strip()
+    except Exception:
+        sha = ""
+    code_mtime = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(max(f.stat().st_mtime for f in Path(__file__).parent.rglob("*.py"))))
+
     @app.get("/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "started_at": started, "git": sha, "code_modified": code_mtime}
 
     return app
 

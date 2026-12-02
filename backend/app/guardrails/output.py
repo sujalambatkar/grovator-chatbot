@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from app.guardrails.input import ABUSE, normalise
 from app.guardrails.pii import redact
+from app.guardrails.safety import strip_unsafe_instructions
 from app.llm import prompts as P
 
 _VENDOR = re.compile(
@@ -96,6 +97,7 @@ def check_output(
     min_support: float = 0.35, prompts: tuple[str, ...] = (P.ANSWER_SYSTEM, P.GENERAL_SYSTEM, P.ROUTER_SYSTEM, P.SUMMARY_SYSTEM),
 ) -> OutputVerdict:
     text = tidy(answer)
+    text = strip_unsafe_instructions(text)   # never tell a student to do something dangerous, whatever path produced the answer
     if not text:
         return OutputVerdict(P.NO_INFO_REPLY, "replaced", "empty")
     if _VENDOR.search(text):

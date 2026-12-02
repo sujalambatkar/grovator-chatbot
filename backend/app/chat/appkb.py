@@ -149,6 +149,9 @@ def uncovered_words(message: str, allowed: set[str], strong: list) -> list[str]:
 
 _EXAMPLE = re.compile(r"\bexample (?:code|program)|\bsample (?:code|program)|\bpython file\b", re.I)
 _LIST_Q = re.compile(r"\b(?:which|what|list|show|give me|all|how many|name)\b[^?.!]{0,30}\b(?:sensors|modules|devices|actuators|components|peripherals)\b|\bsensors? list\b", re.I)
+# "which sensors for a smart home / irrigation system": the student wants parts that FIT a purpose, not the kit's catalog (2 Dec: got all 59 listed)
+_PURPOSE = re.compile(r"\b(?:for|in|to (?:build|make|create|solve|monitor|automate|detect|measure|control|track|protect)|required for|needed for|suit\w*|fit\w*)\s+(?:a |an |my |our |the |this )?(?!(?:kit|gateway|esp32|grovator|me|you|us|them|it)\b)[a-z][\w -]{2,40}", re.I)
+_CATALOG_AXIS = re.compile(r"\b(?:i2c|uart|usb|analog|analogue|digital|relay|input|output|interface|documented|available|kit|gateway|esp32|grovator|supported|compatible|connect(?:ed)?)\b", re.I)
 _PINRULE_Q = re.compile(r"\b(?:which|what|list|show|tell me)\b[^?.!]{0,30}\b(?:pins?|gpio|ports?|connectors?|terminals?)\b[^?.!]{0,40}\b(?:digital|analog|i2c|uart|relay|rx|tx|sda|scl|motor|keypad)\b"
                         r"|\b(?:digital|analog|i2c|uart|relay)\b[^?.!]{0,15}\b(?:pins?|gpio)\b|\bwiring rules\b|\bpin (?:rules|connection rules)\b", re.I)
 _MEASURE = re.compile(r"\bhow\b[^?.!]{0,40}\b(?:find|finds|detect|detects|count|counts|measure|measures|calculate|calculates|calculated|work out|works out|get|gets)\b[^?.!]{0,30}\b(?:heart ?beats?|beats?|bpm|heart rate|spo2|oxygen)\b|\bhow (?:does|do) the (?:block )?code (?:measure|work|read|find)\b", re.I)
@@ -747,7 +750,8 @@ class AppKB:
         """The sensors whose own description mentions what a project is for ("tremor detector" -> vibration -> the Vibration Sensor)."""
         best: dict[str, str] = {}   # one sensor per description word: the one whose NAME says it, else the first that mentions it
         for w in re.findall(r"[a-z]+", text.lower()):
-            for key in _PROJECT_SYN.get(w, (w,) if w in ("buzzer", "pump", "servo", "relay") else ()):
+            named_word = len(w) >= 5 and any(sn.kit_connections and sn.name.lower().startswith(w) for sn in self.k.sensors.values())   # "alcohol free zone": the Alcohol Sensor
+            for key in _PROJECT_SYN.get(w, (w,) if (w in ("buzzer", "pump", "servo", "relay") or named_word) else ()):
                 stem = key[:6] if len(key) > 6 else key
                 cands = [sid for sid, sn in self.k.sensors.items() if sn.kit_connections
                          and re.search(r"\b" + re.escape(stem), f"{sn.name} {sn.working or ''} {sn.description or ''}".lower())]
@@ -1131,9 +1135,13 @@ class AppKB:
             return None
         if _PINRULE_Q.search(msg):
             return self._pin_rules(msg, e.kits)
-        if _LIST_Q.search(msg) and not e.strong and not _BUILD.search(msg):
+        if _LIST_Q.search(msg) and not (e.sensors or e.blocks or e.applications) and not _BUILD.search(msg) and not self.purpose_list_q(msg):   # a kit named alone ("what sensors are in the kit") is still the catalog
             return self._sensor_list(msg)
         return None
+
+    def purpose_list_q(self, msg: str) -> bool:
+        """"which sensors can I use for a smart parking system": parts for a purpose (model picks from the parts list), not the catalog of the kit."""
+        return bool(_LIST_Q.search(msg) and _PURPOSE.search(msg) and not _CATALOG_AXIS.search(msg))
 
     def _digital_hint(self, s, kit_id: str) -> str:
         rule = next((r for r in self.k.kits[kit_id].pin_rules if r.name == {"digital": "digital", "analog": "analog"}.get(s.interface, "")), None)

@@ -115,6 +115,7 @@ export function useChat(cfg: ApiConfig, opts: Options = {}) {
               images: ev.data.images ?? [],
               footer: ev.data.footer ?? "",
               warnings: ev.data.warnings ?? [],
+              progress: ev.data.progress ?? null,
             });
           else if (ev.type === "error") patch(botId, { text: ev.data.message, status: "error" });
         }

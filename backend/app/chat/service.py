@@ -17,8 +17,10 @@ from typing import Any
 from app.chat.budget import OUTPUT_CAP, TurnBudget
 from app.chat.appkb import GENERAL_CUE, AppAnswer, AppKB, Entities, with_health_note
 from app.chat.splitter import split_questions, strip_greeting
-from app.guardrails.format import teacher_pointer, unnumber_single, is_yes_no, renumber, strip_meta, arithmetic_errors, drop_empty_tail, drop_stray_verdict, mentions_wiring, plain_math, strip_wiring, trim_cut_off
-from app.guardrails.safety import safety_warnings
+from app.guardrails.format import fix_count_intro, structure, teacher_pointer, unnumber_single, is_yes_no, renumber, strip_meta, arithmetic_errors, drop_empty_tail, drop_stray_verdict, mentions_wiring, plain_math, strip_wiring, trim_cut_off
+from app.chat.flow import LOOP_REPLY, asks_to_start, deflects_from_guide, is_repeat_of, refers_to_answer, step_note, step_reply, update_activity
+from app.chat.resolve import MORE_ABOUT_ALL, build_input, needs_model, note_answer, parse_question, resolve
+from app.guardrails.safety import safety_warnings, strip_unsafe_instructions
 from app.chat.canned import CannedAnswers
 from app.chat.cache import SemanticCache, cacheable
 from app.chat.prompting import build_answer_messages
@@ -33,6 +35,7 @@ from app.guardrails.input import check_input
 from app.guardrails.output import OutputVerdict, check_output, cited_sources, unsupported_parts, unsupported_pins, unsupported_voltages
 from app.llm.llm_client import LLMClient, LLMError
 from app.llm.prompts import (
+    CONVERSE_SYSTEM, PARTS_SYSTEM, RESOLVE_SYSTEM,
     ANSWER_SYSTEM, BUDGET_REPLY, BUILD_SYSTEM, EXPLAIN_SYSTEM, IDEAS_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
     UNVERIFIED_PIN_REPLY,
 )
@@ -86,12 +89,14 @@ def _drop_sentences(text: str, bad: list[str]) -> str:
 
 def _gist(answer: str, cap: int = 40) -> str:
     """The first real sentence of an earlier answer (headings and markdown dropped): enough to know what was said, a fraction of the tokens."""
+    items = sum(1 for ln in answer.split("\n") if re.match(r"^\s*(?:[-*\u2022]|\d{1,2}[.)]|\*\*[^*\n]+\*\*)", ln))
+    tail = f" (a list of {items} items)" if items >= 5 else ""   # "59 documented" alone does not tell the model it just LISTED the sensors
     for line in answer.split("\n"):
         line = re.sub(r"^[#>\s*\-\d.)]+|\*\*|`", "", line).strip()
         if len(line.split()) >= 4:
             first = re.split(r"(?<=[.!?])\s+", line)[0]
-            return truncate_tokens(first, cap)
-    return truncate_tokens(re.sub(r"\s+", " ", answer).strip(), cap)
+            return truncate_tokens(first, cap) + tail
+    return truncate_tokens(re.sub(r"\s+", " ", answer).strip(), cap) + tail
 
 
 def _salient(text: str) -> set[str]:
@@ -135,6 +140,23 @@ _BUILD = re.compile(r"\b(?:how (?:do|can|could|should|would) (?:i|we|you)|how to
                     r"(?:just\s+)?(?:create|build|make|design|program|code|do)\b[^?.!]{0,60}\b(?:" + _BUILD_OBJ + r"|(?:a|an|my|our)\s+[\w -]{0,30}?(?:sensor|meter|counter|lamp|light|bin|door|fan))\b"
                     r"|\bstep[- ]by[- ]step\b[^?.!]{0,40}\b(?:create|build|make)\b|\b(?:create|build|make)\b[^?.!]{0,60}\bstep[- ]by[- ]step\b"
                     r"|\bsteps? (?:to|for) (?:create|build|make)\b", re.I)
+# "okay lets build parking helper", "lets make a door alarm": ANY noun after a build verb is a new project (3 Dec: "helper" was not in _BUILD_OBJ)
+_BUILD_ANY = re.compile(r"\b(?:let'?s|lets|i want to|i wanna|help me|can we|i need to)\s+(?:just\s+)?(?:build|make|create|design|do)\s+(?!it\b|this\b|that\b|them\b|one\b|sure\b|sense\b|the (?:first|second|third|last|next)\b|"
+                        r"(?:a |an |some )?(?:list|table|note|example|examples|simpler|shorter|easier|summary|diagram)\b|again\b|more\b|step\b)(?:a |an |the |my |our )?[\w -]{3,40}\W*$", re.I)
+# "give some examples" / "show me ideas": the student wants IDEAS even when the sentence also says "create" (3 Dec)
+_EXAMPLES = re.compile(r"\bexamples?\b|\bideas?\b|\bsome (?:applications|projects)\b|\bwhat (?:can|could) (?:i|we) (?:build|make)\b", re.I)
+_ALARM = re.compile(r"\b(?:alarm|alert|beep\w*|buzz\w*|warn\w*|siren|notify|notification)\b", re.I)
+_PURPOSE_STOP = set("""okay ok lets let build make create design do start help want need wanna can the a an my our this that these those it for with using use some please just application app project system
+  steps step how to and me i we you of on in at is are be give show tell yes now then first one more also know those these them thing things stuff something anything what whats where when why
+  by from into out up down well sure thanks thank very really""".split())
+# "all the sensors required for a smart home and the steps", "problem statement": which parts fit comes FIRST (the problem route); the build guide
+# is for parts that are already chosen (2 Dec: this went to the build guide and used the first sensors of the bot's own catalog list)
+_PARTS_FIRST = re.compile(r"\bproblem statements?\b|\b(?:all |which |what |the |any )?(?:the )?sensors? (?:are |is )?(?:required|needed|necessary|to use|i need|should i use|can i use)\b"
+                          r"|\bwhat (?:type|kind|sort)s? of (?:sensors?|parts|components)\b", re.I)
+# "what can I build for a smart home", "project ideas for farmers": ideas for a purpose with no sensor named
+_IDEAS_FOR = re.compile(r"\bwhat (?:can|could|should|do) (?:i|we) (?:build|make|create|design)\b|\b(?:project|application|app) ideas?\b|\bideas? for\b", re.I)
+_PICK = re.compile(r"^\W*(?:(?:ok(?:ay)?|yes|so|now)[\s,]*)*(?:(?:let'?s|lets|i(?:'ll| will| want to)?|can we|we can|please)\s+)*(?:start|begin|go|do|try|pick|choose|take|build|make|create)?\s*(?:with\s+)?"
+                   r"(?:the\s+)?(?:first|second|third|fourth|1st|2nd|3rd|4th|last|number \d|no\.? ?\d|option \d)(?:\s+one)?\W*$", re.I)
 _PLURAL_REF = re.compile(r"\b(?:these|those|them|all|both|each|every|ideas|projects|pprojects|applications)\b", re.I)
 BUILD_ASK = "Which sensors do you want to use for it? Name them (for example \"the vibration sensor and the buzzer\") and I'll give you the parts, connections and blocks step by step."
 INSIST_TAIL = " (I am asking again: please answer it directly.)"
@@ -257,6 +279,8 @@ class ChatService:
             ents = self.appkb.detect(text)
             if self.appkb.is_rewrite_request(text, ents) or self.appkb.is_example_request(text):
                 return None
+            if self.s.enable_converse and refers_to_answer(text, await self.sessions.get(p.user_id, session_id), bool(ents.sensors or ents.blocks or ents.applications or ents.kits)):
+                return None   # "done next" / "why" mean something different every time: never a pasted old answer (2 Dec live: step 2 again)
             if _FOLLOW_SENSOR_Q.search(text) and not ents.strong:   # "it" / "the sensor" / "VCC": which sensor decides the answer
                 state = await self.sessions.get(p.user_id, session_id)
                 last = self._last_sensor(state)
@@ -332,10 +356,27 @@ class ChatService:
         message = parts[0]
 
         state = await self.sessions.get(p.user_id, sid)
+        res = resolve(message, state)   # "yes all those" / "i didnt ask this": the question they stand for (chat/resolve.py)
+        message = res.message
+        if res.kind == "repeat":   # "can you repeat please": the same answer, word for word, 0 tokens
+            async for ev in self._serve_app(p, sid, state, "can you repeat that", AppAnswer("repeat", message, [], grounded=True), base, None):
+                yield ev
+            return
+        if message == MORE_ABOUT_ALL and state.turns:   # "yes all those" after an answer with nothing open: that answer, item by item
+            prev = state.turns[-1].assistant
+            async for ev in self._general(p, sid, state, message, message, {**base}, extra_note="PREVIOUS ANSWER:\n" + truncate_tokens(prev, 700) + "\n\n",
+                                          system=REWRITE_SYSTEM, no_wiring=not mentions_wiring(prev), prev_in_note=True):
+                yield ev
+            return
+        if self.s.enable_resolve_llm and self.appkb and not _COMPLAINT.match(message) and not _INSIST.match(message):
+            named = self.appkb.detect(message)
+            if not (self.s.enable_converse and refers_to_answer(message, state, False)) and needs_model(message, state, bool(named.sensors or named.blocks or named.applications or named.kits or self.appkb.bare_word_sensor(message))):
+                message, spent = await self._resolve_with_model(p, state, message)
+                base["router_tokens"] += spent
         if _COMPLAINT.match(message):   # "you are not answering properly": an apology only, 0 tokens
             base = {**base, "intent": Intent.smalltalk.value, "naive_tokens": 0}
             yield {"type": "meta", **base}
-            await self._persist_turn(p, sid, state, message, SORRY_REPLY)
+            await self._persist_turn(p, sid, state, message, SORRY_REPLY, keep_question=True)
             yield self._done(base, SORRY_REPLY, grounded=False, tokens_total=0)
             return
         if state.turns and _INSIST.match(message):   # "no i want you to tell me", "pleaseeee": the previous question again, answered directly
@@ -351,7 +392,24 @@ class ChatService:
                 ents = Entities(sensors=[bare], kits=list(ents.kits))
             if mentioned and not ents.strong and self.appkb.claims(message, ents, app_recent):
                 mentioned = []  # "LED 2", "LED 3 OFF": the lesson's LEDs, not the gateway's generic LED module
-            if _BUILD.search(message) and not self.appkb.apps:   # one project, step by step: parts, connections and blocks from the files
+            if state.turns and not ents.sensors and _PICK.search(message) and not self.appkb.apps and self.appkb.idea_choice(state.turns[-1].assistant, message):
+                async for ev in self._build_guide(p, sid, state, message, ents, base):   # "lets start with the first one" after a list of ideas
+                    yield ev
+                return
+            if (state.turns and not state.guide and state.activity_kind == "list" and state.activity_sensors and asks_to_start(message) and not ents.sensors and not _PLURAL_REF.search(message)
+                    and not self.appkb.apps):   # "whats step 1 to create this application" after a list of parts: a first mini-project from THOSE parts
+                first = self._first_project(state.activity_sensors)
+                async for ev in self._build_guide(p, sid, state, message, Entities(sensors=first, kits=list(ents.kits)), base):
+                    yield ev
+                return
+            if self.s.enable_converse and refers_to_answer(message, state, bool(ents.sensors or ents.blocks or ents.applications or ents.kits)):
+                # "what is the first step", "done next", "why", "explain that again": about the bot's OWN answers, so the model reads the chat (chat/flow.py)
+                facts = self._focus_facts(state, wiring=mentions_wiring(message))
+                async for ev in self._general(p, sid, state, message, message, base, extra_note=step_note(message, state) + (f"KIT FACTS:\n{facts}\n\n" if facts else ""),
+                                              system=CONVERSE_SYSTEM, converse=True, knowledge=facts):
+                    yield ev
+                return
+            if (_BUILD.search(message) or _BUILD_ANY.search(message)) and not _EXAMPLES.search(message) and not self.appkb.apps and not (_PARTS_FIRST.search(message) and not ents.sensors):   # one project, step by step: parts, connections and blocks from the files
                 async for ev in self._build_guide(p, sid, state, message, ents, base):
                     yield ev
                 return
@@ -385,7 +443,7 @@ class ChatService:
             # a general concept question ("what are pins?") names no sensor; "it" / "VCC" / "the sensor" mean the sensor the student was just talking about
             concept_q = bool(GENERAL_CUE.search(message)) and not re.search(r"\b(?:this|these|it|its|here|that one|the (?:sensor|module|device))\b", message, re.I)
             names_thing = bool(ents.sensors or ents.blocks or ents.applications)   # a kit alone ("connect it to the esp32 kit") still needs the sensor
-            if not mentioned and not names_thing and not concept_q and _FOLLOW_SENSOR_Q.search(message) and not re.search(r"\brules?\b|\bwhich sensors\b", message, re.I):
+            if not mentioned and not names_thing and not concept_q and _FOLLOW_SENSOR_Q.search(message) and not re.search(r"\brules?\b|\bwhich sensors\b", message, re.I) and not _PARTS_FIRST.search(message):
                 last = self._last_sensor(state)
                 if last:
                     ents = Entities(sensors=[last], kits=list(ents.kits))
@@ -433,12 +491,14 @@ class ChatService:
                                               sources=[f"{self.appkb.k.sensors[x].name} > Sensor details" for x in named_rec[:limit]]):
                     yield ev
                 return
-            if not named_rec and not ents.blocks and not ents.applications and _PROBLEM.search(message) and not self.appkb.is_platform_question(message, ents):
+            if not named_rec and not ents.blocks and not ents.applications and (_PROBLEM.search(message) or _PARTS_FIRST.search(message) or _IDEAS_FOR.search(message) or self.appkb.purpose_list_q(message)) and not self.appkb.is_platform_question(message, ents):
+                state.topic = " ".join(message.split())[:200]   # the problem the chat is about, for the whole chat
                 # "agriculture wastes too much water, what to do?": the model picks the kit's parts that fit and gives short application ideas
                 # (embeddings ranked the right sensor 33rd for "parking", so the whole compact parts list goes in: ~165 tokens)
                 parts = self.appkb.part_names()
+                want_parts = bool(_PARTS_FIRST.search(message) or self.appkb.purpose_list_q(message))
                 async for ev in self._general(p, sid, state, message, message, base, extra_note="KIT PARTS: " + parts + "\n\n",
-                                              system=IDEAS_SYSTEM, knowledge=parts, sources=["Grovator kit parts list"], no_pins=True):
+                                              system=PARTS_SYSTEM if want_parts else IDEAS_SYSTEM, knowledge=parts, sources=["Grovator kit parts list"], no_pins=True):
                     yield ev
                 return
             if faq_note or self.appkb.is_platform_question(message, ents):   # "tell me about Grovator": the platform, never the open page
@@ -692,6 +752,9 @@ class ChatService:
         sources = [] if blocked else cited_sources(answer, used)
         truncated = bool(final and final.finish_reason == "length")
 
+        if blocked and out.reason in ("ungrounded", "ungrounded_number") and not _COMPLAINT.match(message):
+            note_answer(state, message, "")   # the student's question is still what "i didnt ask this" / "yes" refer to; the fixed reply itself is not stored
+            await self.sessions.save(p.user_id, sid, state)
         if not blocked:  # never persist a blocked answer into context, summary or cache
             await self._persist_turn(p, sid, state, message, answer)
             if use_cache and not truncated and out.action == "pass" and cacheable(message, answer):
@@ -723,9 +786,42 @@ class ChatService:
                 return found[0]
         for t in reversed(state.turns[-1:]):
             found = self.appkb.detect(t.assistant).sensors
-            if found:
+            if 1 <= len(found) <= 2:   # an answer about one or two sensors; a LIST (the 59-sensor catalog) is not "the sensor we were on"
                 return found[0]
         return None
+
+    def _first_project(self, ids: list[str]) -> list[str]:
+        """The simplest project from a list of parts: the first input and the first output."""
+        k = self.appkb.k.sensors
+        outs = [x for x in ids if x in k and "output" in (k[x].category or "").lower()]
+        ins = [x for x in ids if x in k and x not in outs]
+        simple = sorted(outs, key=lambda x: next((i for i, w in enumerate(("buzzer", "led", "lcd")) if w in k[x].name.lower()), 9))   # the easiest output to see / hear first
+        return (ins[:1] + simple[:1]) or ids[:2]
+
+    @staticmethod
+    def _has_purpose(message: str) -> bool:
+        """Does the message say WHAT is being built ("parking helper"), or only "this project"?"""
+        m = re.search(r"\b(?:build|make|create|design|do)\b\s+(?:a |an |the |my |our )?(.{3,60})$", message.lower())
+        words = re.findall(r"[a-z]{3,}", m.group(1) if m else message.lower())
+        return any(w not in _PURPOSE_STOP and not re.match(r"^(?:p*rojects?|applicat\w*|ideas?|exampl\w*|steps?|tutorial|guide)$", w) for w in words)
+
+    def _sensor_ids(self, text: str) -> list[str]:
+        """The kit sensors a text names. A list line led by a short title ("**Motion**: detects people") counts as naming that sensor."""
+        k = self.appkb.k.sensors
+        ids = [x for x in self.appkb.detect(text).sensors if x in k and k[x].kit_connections]
+        if not ids:
+            lead = re.match(r"^\s*(?:[-*\u2022]|\d{1,2}[.)])?\s*\**([^:*\n\u2013]{2,40}?)\**\s*[:\u2013-]", text)
+            if lead:
+                found = self.appkb.detect(lead.group(1) + " sensor").sensors or ([b] if (b := self.appkb.bare_word_sensor(lead.group(1))) else [])
+                ids = [x for x in found if x in k and k[x].kit_connections]
+        return ids
+
+    def _focus_facts(self, state: SessionState, wiring: bool = False) -> str | None:
+        """The kit facts of the sensor the chat is on, so a follow-up about a step stays grounded (pins and blocks come from here, never from memory)."""
+        sid = self._last_sensor(state) if self.appkb else None
+        if not sid or sid not in self.appkb.k.sensors or not self.appkb.k.sensors[sid].kit_connections:
+            return None
+        return self.appkb.sensor_record_text([sid], [], wiring=wiring, limit=1, blocks=True)   # the pin lists only when the student asks about wiring
 
     def _recent_entities(self, state: SessionState) -> Entities:
         e = Entities()
@@ -784,16 +880,18 @@ class ChatService:
 
     async def _general(self, p: Principal, sid: str, state: SessionState, message: str, query: str, base: dict, extra_note: str = "", system: str = GENERAL_SYSTEM, no_wiring: bool = False,
                        knowledge: str | None = None, sources: list[str] | None = None, prev_in_note: bool = False, no_pins: bool = False,
-                       history: bool = True, real_steps: bool = False) -> AsyncIterator[Event]:
+                       history: bool = True, real_steps: bool = False, converse: bool = False) -> AsyncIterator[Event]:
         """General technology/science question: model knowledge, no retrieval, no 'from the docs' claim.
         With `knowledge` (a sensor record) the answer is grounded in that record: pins and voltages must come from it."""
         base = {**base, "intent": Intent.general_tech.value}
         yield {"type": "meta", **base}
         app = next(iter(self.appkb.apps.values()), None) if self.appkb else None
-        budget = TurnBudget(self.s, spent=base.get("router_tokens", 0))
+        roomy = converse or real_steps or system in (IDEAS_SYSTEM, PARTS_SYSTEM)   # answers that must be complete: a cut list / guide broke the chat (3 Dec)
+        budget = TurnBudget(self.s.model_copy(update={"turn_token_budget": self.s.followup_turn_token_budget, "answer_max_tokens": self.s.followup_answer_max_tokens}) if roomy else self.s,
+                            spent=base.get("router_tokens", 0))
         project = f"PROJECT NOTES: the student is working on '{app.title}': {app.summary}\n\n" if app else ""
         system_msg = {"role": "system", "content": system + (YES_NO_HINT if is_yes_no(message) else "")}
-        msgs, note = self._fit_general(budget, system_msg, state, extra_note, project, query, prev_in_note, history)
+        msgs, note = self._fit_general(budget, system_msg, state, extra_note, project, query, prev_in_note, history, full=converse)
 
         async def once(m):
             parts, fin = [], None
@@ -876,12 +974,34 @@ class ChatService:
             out = OutputVerdict(UNVERIFIED_PIN_REPLY, "replaced", "unsupported_pin")  # never name a pin or voltage the record does not contain
         blocked = out.action == "replaced"
         text = out.text if blocked else with_health_note(message, renumber(out.text))
+        if converse and not blocked and state.guide and state.step:   # the answer must explain THE step the code says (3 Dec live: "Step 2" for step 1)
+            want = min(state.step, len(state.guide))
+            m = re.match(r"\W*Step (\d+) of \d+", text)
+            if m and int(m.group(1)) != want:
+                again = [*msgs[:-1], {"role": "user", "content": msgs[-1]["content"] + f"\n\nExplain step {want} of {len(state.guide)} only ({state.guide[want - 1]}). Start with **Step {want} of {len(state.guide)}**."}]
+                if budget.can_retry(again):
+                    try:
+                        fin4, raw4 = await once(again)
+                        if fin and fin4:
+                            fin = dc_replace(fin4, input_tokens=fin.input_tokens + fin4.input_tokens, output_tokens=fin.output_tokens + fin4.output_tokens)
+                        text = structure(self._tidy(drop_stray_verdict(message, raw4), fin4))
+                    except LLMError:
+                        pass
+                m = re.match(r"\W*Step (\d+) of \d+", text)
+                if m and int(m.group(1)) != want:
+                    text = step_reply(state)
+        if converse and not blocked:
+            if state.guide and deflects_from_guide(text) and step_reply(state):
+                text = step_reply(state)   # "I don't have the next steps" with the guide in the chat: the step itself, from the guide
+            elif state.turns and len(message.split()) <= 6 and is_repeat_of(text, state.turns[-1].assistant):
+                text = LOOP_REPLY
         for chunk in _chunks(text):
             yield {"type": "token", "t": chunk}
         if not blocked:
             await self._persist_turn(p, sid, state, message, text)
         gave_up = text.startswith("I don't have that") and len(re.findall(r"[A-Za-z]+", text)) < 25   # only the "I don't have that information yet" reply: not an answer
-        yield self._done(base, text, grounded=knowledge is not None and not blocked and not gave_up, refused_reason=out.reason if blocked else None, sources=sources or [],
+        progress = {"step": min(state.step, len(state.guide)), "of": len(state.guide)} if converse and state.guide and state.step and not blocked else None   # "Step 2 of 7" in the widget
+        yield self._done(base, text, grounded=knowledge is not None and not blocked and not gave_up, refused_reason=out.reason if blocked else None, sources=sources or [], progress=progress,
                          input_tokens=fin.input_tokens if fin else 0, output_tokens=fin.output_tokens if fin else 0,
                          model=fin.model if fin else None, standalone_query=query, truncated=bool(fin and fin.finish_reason == "length"),
                          naive_tokens=self._naive(p, None, state, message),
@@ -889,11 +1009,11 @@ class ChatService:
 
     # ------------------------------------------------------------------ helpers
     def _fit_general(self, budget: TurnBudget, system_msg: dict, state: SessionState, extra_note: str, project: str, query: str,
-                     prev_in_note: bool, history: bool = True) -> tuple[list[dict[str, str]], str]:
+                     prev_in_note: bool, history: bool = True, full: bool = False) -> tuple[list[dict[str, str]], str]:
         """The general / sensor-record prompt, cut to the turn budget. Order of cuts (least useful first): older turns (their questions stay,
         listed under EARLIER), kit pin lists, extra FAQ entries, the last answer, the summary, then the end of the notes.
         Never cut: the system rules, the question, the first lines of the notes (what the sensor is, its blocks)."""
-        hist = self._compact_history(state, last_answer=not prev_in_note) if history else []   # a build guide is self-contained (1 Dec: it re-answered old questions)
+        hist = self._compact_history(state, last_answer=not prev_in_note, full=full) if history else []   # a build guide is self-contained (1 Dec: it re-answered old questions)
         moved: list[str] = []
         note_x, last_cap, sum_cap = extra_note, self.s.general_history_tokens, self.s.summary_max_tokens
         q = f"QUESTION: {truncate_tokens(query, 300)}"
@@ -961,20 +1081,24 @@ class ChatService:
                 lines[i] = "Blocks: " + "; ".join(names)
         return "\n".join(lines)
 
-    def _compact_history(self, state: SessionState, last_answer: bool = True) -> list[dict[str, str]]:
+    def _compact_history(self, state: SessionState, last_answer: bool = True, full: bool = False) -> list[dict[str, str]]:
         """The chat so far, in few tokens: every recent question, the gist (first sentence) of each earlier answer, and the LAST answer in
         full (~general_history_tokens), because follow-ups mostly refer to it. last_answer=False: the caller already put that answer in its note."""
         turns = state.turns[-MAX_TURNS:]
         out: list[dict[str, str]] = []
         for i, t in enumerate(turns):
             last = i == len(turns) - 1
-            if last and last_answer:
+            if full:   # a conversation: every recent turn as it was said (2 Dec), each answer cut only when it is huge
+                ans = truncate_tokens(t.assistant, self.s.followup_message_tokens)
+            elif last and last_answer:
                 ans = truncate_tokens(t.assistant, self.s.general_history_tokens)
             elif last:
                 ans = "(my previous answer is given below)"
             else:
                 ans = _gist(t.assistant)
             out += [{"role": "user", "content": truncate_tokens(t.user, 80)}, {"role": "assistant", "content": ans}]
+        if out and state.topic and state.topic not in out[0]["content"]:
+            out[0] = {**out[0], "content": f"(What this chat is about: {truncate_tokens(state.topic, 40)}) " + out[0]["content"]}
         return out
 
     @staticmethod
@@ -982,7 +1106,7 @@ class ChatService:
         """A model answer as students read it: no unfinished tail when the token limit cut it, no LaTeX."""
         if fin is not None and getattr(fin, "finish_reason", None) == "length":
             raw = trim_cut_off(raw)
-        return unnumber_single(drop_empty_tail(teacher_pointer(strip_meta(plain_math(raw))))) or raw
+        return structure(fix_count_intro(unnumber_single(drop_empty_tail(teacher_pointer(strip_meta(strip_unsafe_instructions(plain_math(raw)))))))) or raw
 
     async def _block_guard(self, raw: str, fin, msgs: list[dict[str, str]], gen, message: str, budget: TurnBudget | None = None):
         """Never show a block that is not in the block sheet: one strict retry with the real names (if the budget has room), then drop the
@@ -1096,8 +1220,17 @@ class ChatService:
                          standalone_query=hit.question, input_tokens=0, output_tokens=0,
                          tokens_total=0, naive_tokens=naive)
 
-    async def _persist_turn(self, p: Principal, sid: str, state: SessionState, message: str, answer: str) -> None:
+    async def _persist_turn(self, p: Principal, sid: str, state: SessionState, message: str, answer: str, keep_question: bool = False) -> None:
         """Save the turn; fold into the rolling summary lazily (only a turn that leaves the 2-turn window)."""
+        if keep_question:
+            q = state.question
+            note_answer(state, message, answer)
+            state.question = q
+        else:
+            note_answer(state, message, answer)
+            if self.appkb:
+                topicish = bool(_IDEAS.search(message) or _PROBLEM.search(message) or _PARTS_FIRST.search(message) or _IDEAS_FOR.search(message) or self.appkb.purpose_list_q(message))
+                update_activity(state, message, answer, self._sensor_ids, topicish)
         state.turns.append(Turn(message, answer))
         state.history_tokens += count_tokens(message) + count_tokens(answer)
         evicted: list[Turn] = []
@@ -1116,6 +1249,20 @@ class ChatService:
             await self.sessions.save(p.user_id, sid, state)
             self._spawn(self._update_summary(p, sid, message, answer))
 
+    async def _resolve_with_model(self, p: Principal, state: SessionState, message: str) -> tuple[str, int]:
+        """One small call: the short follow-up as a standalone question. Any failure or odd result keeps the student's own words."""
+        try:
+            res = await self.llm.chat(model=self.s.router_model, max_tokens=80, json_mode=True,
+                                      messages=[{"role": "system", "content": RESOLVE_SYSTEM}, {"role": "user", "content": build_input(message, state, _gist)}])
+        except Exception:
+            return message, 0
+        spent = res.input_tokens + res.output_tokens
+        await self._record(p, spent, "router")
+        q = parse_question(res.text, message)
+        if q != message and not check_input(q, self.s.max_message_chars).allowed:
+            q = message
+        return q, spent
+
     async def _build_guide(self, p: Principal, sid: str, state: SessionState, message: str, ents: Entities, base: dict) -> AsyncIterator[Event]:
         """The sensors of the project: named now, else the one being discussed (or the parts of the ideas just given), else the ones whose
         description fits what the project is for. Then a short guide: parts, connections, blocks (names checked by the block guard)."""
@@ -1129,16 +1276,27 @@ class ChatService:
         ids = [x for x in ents.sensors if x in kb.k.sensors and kb.k.sensors[x].kit_connections]
         if not ids and state.turns:   # "let's build the second one" / "build the automatic classroom lights": that idea's parts
             ids = kb.idea_choice(state.turns[-1].assistant, message)
-        if not ids and state.sensor and state.sensor != "-" and state.sensor in kb.k.sensors:
-            ids = [state.sensor]
-        if not ids and state.turns:
-            ids = [x for x in kb.detect(state.turns[-1].assistant).sensors if kb.k.sensors.get(x) and kb.k.sensors[x].kit_connections][:3]
-        if not ids:
+        if not ids:   # what the message says it is FOR ("parking helper" -> the ultrasonic sensor); before any remembered sensor (3 Dec: a stale Servo won)
             ids = kb.sensors_for_project(message)
+        if not ids and not self._has_purpose(message) and state.sensor and state.sensor != "-" and state.sensor in kb.k.sensors:
+            ids = [state.sensor]   # only "this project" / "it": the sensor the chat is on
+        if not ids and state.turns and kb.ideas_parts(state.turns[-1].assistant):   # only an IDEAS list names the parts of "the project", never a catalog list
+            ids = [x for x in kb.detect(state.turns[-1].assistant).sensors if kb.k.sensors.get(x) and kb.k.sensors[x].kit_connections][:3]
+        if not ids and self._has_purpose(message):   # a project the files do not map ("plant watering buddy"): the model picks the parts from the kit's list, then offers the guide
+            parts = kb.part_names()
+            state.topic = " ".join(message.split())[:200]
+            async for ev in self._general(p, sid, state, message, message, base, extra_note="KIT PARTS: " + parts + "\n\n", system=PARTS_SYSTEM, knowledge=parts,
+                                          sources=["Grovator kit parts list"], no_pins=True):
+                yield ev
+            return
         if not ids:
             async for ev in self._serve_app(p, sid, state, message, AppAnswer("clarify", BUILD_ASK, [], grounded=False), base, None):
                 yield ev
             return
+        if _ALARM.search(f"{message} {state.topic}") and not any("buzzer" in kb.k.sensors[x].name.lower() for x in ids):   # an alarm needs the buzzer (3 Dec: it was missing)
+            buzzer = next((x for x, sn in kb.k.sensors.items() if sn.name.lower().startswith("buzzer") and sn.kit_connections), None)
+            if buzzer:
+                ids = [*ids, buzzer][:3]
         state.sensor = ids[0]
         notes = kb.build_notes(ids)
         async for ev in self._general(p, sid, state, message, message, base, extra_note=notes + "\n\n", system=BUILD_SYSTEM, knowledge=notes,

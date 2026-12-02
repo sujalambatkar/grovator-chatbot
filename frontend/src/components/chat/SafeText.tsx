@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { parseMarkdown, type Inline } from "@/lib/markdown";
+import { isSectionLabel, parseMarkdown, type Inline } from "@/lib/markdown";
 import s from "./widget.module.css";
 
 function renderInline(parts: Inline[]) {
@@ -14,7 +14,7 @@ export function SafeText({ text, headingBase = 3 }: { text: string; headingBase?
     <>
       {parseMarkdown(text).map((b, i) =>
         b.type === "p" ? (
-          <p key={i}>{renderInline(b.inline)}</p>
+          <p key={i} className={isSectionLabel(b.inline) ? s.sectionLabel : undefined}>{renderInline(b.inline)}</p>
         ) : b.type === "h" ? (
           (() => {
             const Tag = `h${Math.min(6, headingBase + b.level - 1)}` as "h3";

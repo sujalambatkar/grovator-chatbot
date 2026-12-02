@@ -10,6 +10,8 @@ export interface BlockStackItem { order: number; title: string; description: str
 export interface CodeBlock { title: string; language: string; code: string; note?: string }
 export interface ImageRef { url: string; caption: string; verified: boolean }
 
+export interface Progress { step: number; of: number }
+
 export interface DoneEvent {
   answer: string;
   session_id: string;
@@ -28,6 +30,8 @@ export interface DoneEvent {
   images?: ImageRef[];
   footer?: string;
   warnings?: SafetyWarning[];
+  /** the build-guide step the student is on ("Step 2 of 7") */
+  progress?: Progress | null;
 }
 
 export type StreamEvent =
@@ -59,6 +63,7 @@ export interface ChatMessage {
   images?: ImageRef[];
   footer?: string;
   warnings?: SafetyWarning[];
+  progress?: Progress | null;
 }
 
 export interface SafetyWarning {

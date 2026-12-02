@@ -36,6 +36,13 @@ export function MessageBubble({ msg, onRate, showTokens = false, baseUrl = "" }:
   return (
     <div className={`${s.row} ${s.rowBot}`}>
       <div className={`${s.bubble} ${s.bot} ${msg.status === "error" ? s.err : ""}`} data-testid="msg-bot" aria-busy={msg.status === "streaming"}>
+        {msg.status === "done" && msg.progress && msg.progress.of > 0 && (
+          <div className={s.progress} data-testid="msg-progress" role="progressbar" aria-valuemin={0} aria-valuemax={msg.progress.of} aria-valuenow={msg.progress.step}
+            aria-label={`Step ${msg.progress.step} of ${msg.progress.of}`}>
+            <span className={s.progressText}>Step {msg.progress.step} of {msg.progress.of}</span>
+            <span className={s.progressTrack}><span className={s.progressFill} style={{ width: `${Math.round((msg.progress.step / msg.progress.of) * 100)}%` }} /></span>
+          </div>
+        )}
         {waiting ? (
           <span className={s.dots} role="status" aria-label="The assistant is typing"><i /><i /><i /></span>
         ) : (

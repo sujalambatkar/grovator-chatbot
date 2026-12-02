@@ -150,7 +150,7 @@ _EMPTY_TAIL = re.compile(r"^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$|[-*]\s+\*\*[^*]+\
 def drop_empty_tail(text: str) -> str:
     """An item / heading / lead-in with nothing under it ("- **Safety note**", "### Steps", "Then:") is never a good last line, cut off or not."""
     lines = text.rstrip().split("\n")
-    while lines and (not lines[-1].strip() or re.match(r"^\s*(?:[-*]|\d+[.)])\s*[*_`]*\s*$", lines[-1]) or _EMPTY_TAIL.match(lines[-1]) or lines[-1].rstrip().endswith(":")):
+    while lines and (not lines[-1].strip() or re.fullmatch(r"\s*[A-Za-z]{1,2}\s*", lines[-1]) or re.match(r"^\s*(?:[-*]|\d+[.)])\s*[*_`]*\s*$", lines[-1]) or _EMPTY_TAIL.match(lines[-1]) or lines[-1].rstrip().endswith(":")):
         lines.pop()
     return "\n".join(lines).rstrip()
 
@@ -276,3 +276,41 @@ def renumber(text: str) -> str:
             n, prev_num = 0, False
         out.append(ln)
     return "\n".join(out)
+
+
+# ---- "Here are 3 ideas:" over a list of 2 (the answer was cut): the intro never promises more than the list shows ----------------
+_COUNT_WORD = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
+_INTRO = re.compile(r"^(\W*(?:here are|here're|these are|there are|i have)\s+(?:the\s+)?)(\d+|two|three|four|five|six|seven)(\s+(?:[\w-]+\s+){0,4}?(?:ideas|examples|projects|steps|parts|ways|options|applications)\b)", re.I)
+
+
+def fix_count_intro(text: str) -> str:
+    first, _, rest = text.partition("\n")
+    m = _INTRO.match(first)
+    if not m:
+        return text
+    n = int(m.group(2)) if m.group(2).isdigit() else _COUNT_WORD[m.group(2).lower()]
+    items = len(re.findall(r"(?m)^\s*(?:\d{1,2}[.)]|[-*\u2022])\s+\S", rest))
+    if items < 1 or items >= n:
+        return text
+    return first[: m.start(2)] + str(items) + first[m.end(2):] + ("\n" + rest if rest else "")
+
+
+# ---- a consistent, scannable layout for guides and step lists (3 Dec: "Test Move your hand" ran into the line, "Name - text" vs "Name: text") ----
+_SECTION = re.compile(r"^\s*\*\*(Parts and wiring|Blocks|Test|Check|What to do)\*\*:?\s*(.*)$", re.I)
+_STEP_LINE = re.compile(r"^(\s*\d{1,2}[.)]\s+)\*\*([^*\n]+?)\*\*\s*[\u2013\u2014-]\s+(.*)$")
+
+
+def structure(text: str) -> str:
+    """Section labels (**Parts and wiring**, **Blocks**, **Test**) on their own line with a blank line before; "1. **Name** - text" -> "1. **Name**: text"."""
+    out: list[str] = []
+    for ln in text.split("\n"):
+        m = _SECTION.match(ln)
+        if m:
+            if out and out[-1].strip():
+                out.append("")
+            out.append(f"**{m.group(1).capitalize() if m.group(1).lower() != 'parts and wiring' else 'Parts and wiring'}**")
+            if m.group(2).strip():
+                out.append(m.group(2).strip())
+            continue
+        out.append(_STEP_LINE.sub(r"\1**\2**: \3", ln))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()

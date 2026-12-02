@@ -56,7 +56,7 @@ async def test_every_model_answer_of_a_long_session_stays_within_the_budget(retr
         if d["tokens_total"] > 1000:
             over.append((q, d["tokens_total"]))
     assert not over, over
-    assert all(c is not None and c <= 400 for c in llm.caps), llm.caps
+    assert all(c is not None and c <= 600 for c in llm.caps), llm.caps   # 3 Dec: answers that must be complete (guides, idea lists, step follow-ups) may use up to followup_answer_max_tokens (600)
 
 
 @pytest.mark.asyncio

@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     cache_max_per_scope: int = 300
     cache_followups: bool = False      # off: a cached answer to a REWRITTEN query ignores what the user actually said
     enable_router_shortcut: bool = True
+    enable_resolve_llm: bool = True    # one small model call turns a short follow-up ("and the buzzer?", "why?") into a standalone question; first questions never pay it
     enable_canned: bool = True         # pre-written answers (0 tokens) for plain what-is / how-to-connect / which-pins questions
     lazy_summary: bool = True          # fold a turn into the summary only when it leaves the 2-turn window
     enable_compression: bool = True
@@ -69,6 +70,10 @@ class Settings(BaseSettings):
     max_message_chars: int = 1000
     show_safety_warnings: bool = False   # reminder lines under answers (config/safety.yaml); off by request. Hazard stops and refusals are unaffected
     general_history_tokens: int = 200   # tokens kept of each earlier message in the general / sensor-record path (was 80)
+    enable_converse: bool = True        # a follow-up that refers to the bot's own earlier answer ("first step", "done next", "why") is answered by the model reading the real chat
+    followup_turn_token_budget: int = 3000   # ... and may cost this much (a first question stays under turn_token_budget)
+    followup_answer_max_tokens: int = 600   # output cap for answers that must be COMPLETE (guides, idea lists, conversational steps); a cut list was the 3 Dec bug
+    followup_message_tokens: int = 600  # tokens kept of each earlier ANSWER in that chat
     turn_token_budget: int = 1000       # most model tokens (input + output, every call incl. router and retries) one answer may cost; 0 = no limit
     answer_reserve_tokens: int = 300    # output room kept inside that budget (answers are asked to stay under ~200 words)
     token_estimate_factor: float = 1.8  # Claude tokens per tiktoken token: measured 1.55-1.73 on 30 Nov, plus a margin (1.7 let one answer reach 1,025)

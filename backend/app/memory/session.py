@@ -6,7 +6,7 @@ import re
 from dataclasses import asdict, dataclass, field
 
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
-MAX_TURNS = max(1, int(os.environ.get("HISTORY_TURNS", "4")))  # older turns are folded into the rolling summary
+MAX_TURNS = max(1, int(os.environ.get("HISTORY_TURNS", "6")))  # older turns are folded into the rolling summary
 
 
 @dataclass
@@ -22,6 +22,13 @@ class SessionState:
     focus: list[str] = field(default_factory=list)  # device keys being discussed (so 'it', 'what next?' resolve)
     history_tokens: int = 0  # tokens of every completed turn: what a 'send the full chat every time' bot would resend
     sensor: str = ""  # the catalog sensor this chat is about (set when a question names or resolves one); "it" means this sensor
+    question: str = ""  # the student's last REAL question (not "yes", not a complaint): what "yes all those" / "i didnt ask this" refer to
+    topic: str = ""  # the problem / application the chat is about ("smart home app"): kept for the whole chat
+    awaiting: list[str] = field(default_factory=list)  # what the bot's last answer offered or asked ("Which sensors...", "What each sensor does"); [] = nothing open
+    guide: list[str] = field(default_factory=list)  # the numbered steps of the last build guide the bot gave (the student follows them one by one)
+    activity_kind: str = ""  # what the chat is working on NOW: "guide" (a build guide with steps) | "list" (ideas / parts the bot listed) | "" (facts only); replaced, never patched
+    activity_sensors: list[str] = field(default_factory=list)  # the kit sensors of that activity, from the bot's own answer
+    step: int = 0  # the step the student is on (1-based; 0 = not started)
     answers: dict = field(default_factory=dict)  # question key -> {answer, sources, intent, grounded}: model answers of THIS session, reused for a repeat (0 tokens)
 
 
@@ -50,7 +57,9 @@ class SessionStore:
         d = json.loads(raw)
         return SessionState(summary=d.get("summary", ""), turns=[Turn(**t) for t in d.get("turns", [])],
                             focus=list(d.get("focus", [])), history_tokens=int(d.get("history_tokens", 0)), answers=dict(d.get("answers", {})),
-                            sensor=str(d.get("sensor", "")))
+                            sensor=str(d.get("sensor", "")), question=str(d.get("question", "")), topic=str(d.get("topic", "")),
+                            awaiting=list(d.get("awaiting", [])), guide=list(d.get("guide", [])), step=int(d.get("step", 0)),
+                            activity_kind=str(d.get("activity_kind", "")), activity_sensors=list(d.get("activity_sensors", [])))
 
     async def save(self, user_id: str, session_id: str, state: SessionState) -> None:
         state.turns = state.turns[-MAX_TURNS:]

@@ -71,3 +71,13 @@ describe("headings and code blocks", () => {
     expect(JSON.stringify(b)).not.toContain("<br>");
   });
 });
+
+import { isSectionLabel, type Inline } from "../markdown";
+
+describe("section labels", () => {
+  it("a paragraph that is only bold is a heading; a bold word inside a sentence is not", () => {
+    const [a, b] = parseMarkdown("**Parts and wiring**\n\nPress **Run** to start.");
+    expect(isSectionLabel((a as unknown as { inline: Inline[] }).inline)).toBe(true);
+    expect(isSectionLabel((b as unknown as { inline: Inline[] }).inline)).toBe(false);
+  });
+});

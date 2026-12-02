@@ -70,7 +70,7 @@ def test_a_one_item_numbered_list_loses_its_number():
 
 # ---- 3: complaint
 @pytest.mark.asyncio
-@pytest.mark.parametrize("msg", ["you are not answering properly", "that's wrong", "not helpful", "this is not what I asked"])
+@pytest.mark.parametrize("msg", ["you are not answering properly", "that's wrong", "not helpful"])   # "this is not what I asked" re-asks the earlier question instead (test_conversation_flow.py)
 async def test_a_complaint_gets_only_an_apology(retriever, msg):  # noqa: F811
     llm = FakeLLM("unused")
     svc = build(retriever, llm, **GENERIC)

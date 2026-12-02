@@ -93,3 +93,8 @@ export function parseMarkdown(text: string): Block[] {
   flush();
   return blocks;
 }
+
+/** A paragraph that is only a bold label ("**Parts and wiring**", "**Step 2 of 7: Start**") is a section heading, not body text. */
+export function isSectionLabel(inline: Inline[]): boolean {
+  return inline.length === 1 && inline[0]!.t === "bold";
+}

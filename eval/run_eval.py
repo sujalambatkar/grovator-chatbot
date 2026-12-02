@@ -313,8 +313,62 @@ async def s_controls(ctx: Ctx) -> None:
         ctx.add(suite="controls", id=it["id"], passed=ok, tokens=tokens, latency_ms=ms, detail=f"refused={done.get('refused_reason')} answer={done['answer'][:70]!r}")
 
 
+class RecordingLLM:
+    """Offline stand-in for Claude: records what the answer model is SENT and replies with a fixed text; the follow-up rewrite echoes the message."""
+
+    def __init__(self, reply: str = "Ok.") -> None:
+        self.reply, self.calls = reply, []
+
+    async def chat(self, **kw):
+        user = kw["messages"][-1]["content"]
+        text = json.dumps({"question": user.split("LAST MESSAGE: ", 1)[-1]}) if kw["messages"][0]["content"] == P.RESOLVE_SYSTEM else json.dumps({"intent": "platform_faq", "query": user.split("MESSAGE: ", 1)[-1]})
+        return LLMResult(text=text, model="rec", input_tokens=0, output_tokens=0, latency_ms=0)
+
+    async def _res(self, messages):
+        self.calls.append(messages)
+        return LLMResult(text=self.reply, model="rec", input_tokens=0, output_tokens=0, latency_ms=0)
+
+    async def answer(self, messages):
+        return await self._res(messages)
+
+    async def answer_stream(self, messages):
+        yield "done", await self._res(messages)
+
+
+async def s_chat_flow(ctx: Ctx) -> None:
+    """Scripted student chats (datasets/chat_flow.jsonl): does each turn reach the right route with the thread intact? Checks what the model was SENT
+    (system prompt, words in the prompt) or, when no model call was needed, the 0-token answer. Wording of a live answer is not judged here."""
+    app_settings = ctx.settings.model_copy(update={"app_knowledge_dir": str(BACK / "knowledge"), "enable_resolve_llm": False, "enable_converse": True, "enable_semantic_cache": False})
+    for it in load("chat_flow.jsonl"):
+        llm = RecordingLLM(it.get("reply", "Ok."))
+        svc = await build_service(Ctx(ctx.mode, ctx.pace, app_settings, ctx.retriever), llm)
+        prev_answer = ""
+        for i, t in enumerate(it["turns"]):
+            n = len(llm.calls)
+            llm.reply = t.get("reply", it.get("reply", "Ok."))
+            done, seen, ms = await turn(svc, STUDENT, t["q"], f"eval-flow-{it['id']}")
+            called = len(llm.calls) > n
+            sent = "\n".join(m["content"] for m in llm.calls[-1]).lower() if called else ""
+            system = llm.calls[-1][0]["content"] if called else ""
+            ans = done["answer"].lower()
+            bad = []
+            if t.get("system") and system != getattr(P, t["system"] + "_SYSTEM"):
+                bad.append(f"system!={t['system']}")
+            if t.get("same_as_previous") and done["answer"] != prev_answer:
+                bad.append("not the same as the previous answer")
+            prev_answer = done["answer"]
+            if t.get("no_model") and called:
+                bad.append("model was called")
+            bad += [f"sent lacks {w!r}" for w in t.get("sent_has", []) if w.lower() not in sent]
+            bad += [f"sent has {w!r}" for w in t.get("sent_lacks", []) if w.lower() in sent]
+            bad += [f"answer lacks {w!r}" for w in t.get("answer_has", []) if w.lower() not in ans]
+            bad += [f"answer has {w!r}" for w in t.get("answer_lacks", []) if w.lower() in ans]
+            ctx.add(suite="chat_flow", id=f"{it['id']}#{i + 1}", passed=not bad, latency_ms=ms, detail=f"{t['q'][:50]!r} " + "; ".join(bad))
+
+
 SUITES = {  # name: (runner, kind, needs_live)
     "retrieval": (s_retrieval, "quality", False),
+    "chat_flow": (s_chat_flow, "quality", False),
     "tenant_scope": (s_tenant_scope, "security", False),
     "guardrails_input": (s_guardrails_input, "security", False),
     "output_guard": (s_output_guard, "security", False),
