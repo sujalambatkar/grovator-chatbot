@@ -135,3 +135,27 @@ export async function demoSession(baseUrl: string): Promise<{ token: string; nam
   if (!res.ok) throw new ApiError("Demo login is not enabled on the backend (set DEMO_MODE=true).", res.status);
   return (await res.json()) as { token: string; name: string };
 }
+
+/** Does the backend ask for a login? (LOGIN_EMAIL / LOGIN_PASSWORD are set there.) Older backends without /auth/status: no. */
+export async function authStatus(baseUrl: string): Promise<{ login_required: boolean }> {
+  try {
+    const res = await fetch(`${baseUrl}/auth/status`);
+    if (!res.ok) return { login_required: false };
+    return (await res.json()) as { login_required: boolean };
+  } catch {
+    throw new ApiError("Can't reach the assistant API. Is the backend running?", 0);
+  }
+}
+
+/** Single login. The password is only sent here, over the request body; it is never stored by the page. */
+export async function login(baseUrl: string, email: string, password: string): Promise<{ token: string; expires_in: number }> {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+  } catch {
+    throw new ApiError("Can't reach the assistant API. Is the backend running?", 0);
+  }
+  if (res.status === 429) throw new ApiError("Too many attempts. Please wait a few minutes and try again.", 429);
+  if (!res.ok) throw new ApiError("Wrong email or password.", res.status);
+  return (await res.json()) as { token: string; expires_in: number };
+}

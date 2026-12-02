@@ -499,7 +499,7 @@ async def test_service_answers_chit_chat_without_the_model_and_without_dragging_
     svc, _ = build(retriever, llm, enable_semantic_cache=False)
     await turn(svc, STU, "How do I connect the IoT kit?", "sess-chat-0001")
     calls = len(llm.calls)
-    for msg, must in [("hello how are you", "doing well"), ("who are you", "Grovator Assistant")]:
+    for msg, must in [("hello how are you", "doing well"), ("who are you", "Grokie")]:
         _, d = await turn(svc, STU, msg, "sess-chat-0001")
         assert d["intent"] == "smalltalk" and must in d["answer"], (msg, d["answer"])
         assert "IoT" not in d["answer"] and "USB" not in d["answer"]          # the previous topic did not leak in

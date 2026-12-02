@@ -36,9 +36,9 @@ export function Composer({ busy, onSend, onStop, focusSignal }: Props) {
           data-testid="composer-input"
         />
         {busy ? (
-          <button type="button" className={s.send} onClick={onStop} data-testid="stop">Stop</button>
+          <button type="button" className={s.send} onClick={onStop} data-testid="stop" aria-label="Stop">Stop</button>
         ) : (
-          <button type="submit" className={s.send} disabled={!text.trim() || over} data-testid="send">Send</button>
+          <button type="submit" className={s.send} disabled={!text.trim() || over} data-testid="send" aria-label="Send">Send</button>
         )}
       </form>
     </>

@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     knowledge_dir: str = str(Path(__file__).resolve().parent.parent / "knowledge_src")
     # File-based application knowledge (applications/sensors/blocks/kits/media YAML). "" switches the application assistant off.
     app_knowledge_dir: str = str(Path(__file__).resolve().parent.parent / "knowledge")
+    login_email: str = ""            # single login (api/auth.py): set BOTH in the environment (.env, never committed); empty = no login form, the demo session is used
+    login_password: str = ""
+    login_org: str = "grokstem"
     demo_mode: bool = False            # POST /demo/session auto-login for the demo page. Never in production.
 
 

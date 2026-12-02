@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
 from app.api.content import router as content_router
 from app.api.demo import router as demo_router
 from app.content.catalog import ContentCatalog
@@ -61,6 +62,7 @@ def create_app(llm=None, retriever: HybridRetriever | None = None, redis=None, a
         from fastapi.staticfiles import StaticFiles  # images of the knowledge base (lesson slides, kit photos)
 
         app.mount("/media", StaticFiles(directory=Path(settings.app_knowledge_dir) / "media"), name="media")
+    app.include_router(auth_router)
     app.include_router(chat_router)
     app.include_router(content_router)
     app.include_router(demo_router)

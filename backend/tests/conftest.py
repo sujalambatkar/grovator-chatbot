@@ -12,6 +12,8 @@ os.environ["HISTORY_TURNS"] = "2"           # the legacy suites assert a 2-turn 
 os.environ["APP_KNOWLEDGE_DIR"] = ""        # the application assistant has its own tests (test_appkb.py); mechanics suites run without it
 os.environ["SUMMARY_MODE"] = "llm"          # legacy suites assert LLM summaries
 os.environ["TOKEN_ESTIMATE_FACTOR"] = "1.05"  # FakeLLM counts with tiktoken itself, so its tokens are ~tiktoken's (Claude needs 1.8)
+os.environ["LOGIN_EMAIL"] = ""              # a developer's local login (.env) must never change test results
+os.environ["LOGIN_PASSWORD"] = ""
 os.environ["DEMO_MODE"] = "false"           # a developer's local .env must never change test results
 
 import jwt
