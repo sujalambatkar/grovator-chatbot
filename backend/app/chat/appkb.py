@@ -152,6 +152,8 @@ _LIST_Q = re.compile(r"\b(?:which|what|list|show|give me|all|how many|name)\b[^?
 # "which sensors for a smart home / irrigation system": the student wants parts that FIT a purpose, not the kit's catalog (2 Dec: got all 59 listed)
 _PURPOSE = re.compile(r"\b(?:for|in|to (?:build|make|create|solve|monitor|automate|detect|measure|control|track|protect)|required for|needed for|suit\w*|fit\w*)\s+(?:a |an |my |our |the |this )?(?!(?:kit|gateway|esp32|grovator|me|you|us|them|it)\b)[a-z][\w -]{2,40}", re.I)
 _CATALOG_AXIS = re.compile(r"\b(?:i2c|uart|usb|analog|analogue|digital|relay|input|output|interface|documented|available|kit|gateway|esp32|grovator|supported|compatible|connect(?:ed)?)\b", re.I)
+# "list all the blocks", "no all the blocks", "show me every block", "the full list of blocks"
+_ALL_BLOCKS = re.compile(r"\ball (?:of )?(?:the )?blocks?\b|\bevery block\b|\b(?:full|complete|entire|whole) (?:list|set|palette) of (?:the )?blocks?\b|\bwhole block (?:list|palette|sheet)\b|\bblocks? list\b", re.I)
 _PINRULE_Q = re.compile(r"\b(?:which|what|list|show|tell me)\b[^?.!]{0,30}\b(?:pins?|gpio|ports?|connectors?|terminals?)\b[^?.!]{0,40}\b(?:digital|analog|i2c|uart|relay|rx|tx|sda|scl|motor|keypad)\b"
                         r"|\b(?:digital|analog|i2c|uart|relay)\b[^?.!]{0,15}\b(?:pins?|gpio)\b|\bwiring rules\b|\bpin (?:rules|connection rules)\b", re.I)
 _MEASURE = re.compile(r"\bhow\b[^?.!]{0,40}\b(?:find|finds|detect|detects|count|counts|measure|measures|calculate|calculates|calculated|work out|works out|get|gets)\b[^?.!]{0,30}\b(?:heart ?beats?|beats?|bpm|heart rate|spo2|oxygen)\b|\bhow (?:does|do) the (?:block )?code (?:measure|work|read|find)\b", re.I)
@@ -335,6 +337,18 @@ class AppKB:
                 bl = [b for sub in self._subs_for(own, msg) for b in self._group(self._sheet_cat(sub), sub)]
             if bl:
                 return self._block_code_answer(bl)
+        # 1a) ALL the blocks: the whole sheet in palette order, whatever the last topic was (3 Dec: "list all the blocks" got one ESP Camera block)
+        if _ALL_BLOCKS.search(msg) and not self.detect(msg).sensors and not self._cat_named(msg):
+            parts = []
+            for c, subs in self._cats.items():
+                if subs == [""]:
+                    bl = self._group(c, "")
+                    parts.append(f"**{c}** ({len(bl)} blocks)\n\n" + "; ".join(b.title for b in bl))
+                else:
+                    n = sum(len(self._group(c, x)) for x in subs)
+                    parts.append(f"**{c}** ({n} blocks)\n\n" + "\n".join(f"- **{x}**: " + "; ".join(b.title for b in self._group(c, x)) for x in subs))
+            return AppAnswer("blocks", f"Here are all {total} blocks of the block editor, grouped as in the palette:\n\n" + "\n\n".join(parts)
+                             + "\n\nAsk me about any block to see where it is and what it does.", src)
         # 1) what exists at all
         if re.search(r"\bhow many\b[^?.!]{0,30}\bblocks?\b|\b(?:categories|groups|sections|drawers)\b[^?.!]{0,30}\bblocks?\b|\bblocks?\b[^?.!]{0,30}\b(?:categories|groups|sections|drawers)\b|\bwhat (?:kinds?|types?) of blocks\b", msg, re.I) and not self._subs_for(e, msg):
             lines = []
@@ -849,7 +863,7 @@ class AppKB:
         project): each part's key blocks and the general program blocks. Then each part, short: what it is and its first connections.
         Every name is a field of the knowledge files or a title of the block sheet."""
         parts, blocks = [], []
-        for sid in sensor_ids[:3]:
+        for sid in sensor_ids[:4]:   # the model may choose up to 4 parts (3 Dec); the lead-in names exactly these
             sn = self.k.sensors[sid]
             kc = next((c for c in sn.kit_connections if c.kit == "esp32_kit"), sn.kit_connections[0] if sn.kit_connections else None)
             conn = ""
@@ -864,6 +878,13 @@ class AppKB:
         known = {b.title for b in self._sheet}
         general = [t for t in self.GENERAL_BLOCKS if t in known]
         return "BLOCKS: " + "; ".join(dict.fromkeys([*general[:1], *blocks, *general[1:]])) + "\n\nPARTS:\n" + "\n".join(parts)
+
+    def part_menu(self) -> str:
+        """Every kit part as "id|name|type", one per line: what the model chooses a project's parts from (it answers with ids)."""
+        if not hasattr(self, "_part_menu"):
+            self._part_menu = "\n".join(f"{sid}|{sn.name.split(' (')[0]}|{(sn.category or '').lower() if (sn.category or '') not in ('', '-') else 'module'}"
+                                        for sid, sn in self.k.sensors.items() if sn.kit_connections)
+        return self._part_menu
 
     def part_names(self) -> str:
         """Every sensor / module of the kits, as one short comma list (variants merged): what a problem-statement answer may build with."""
@@ -965,7 +986,7 @@ class AppKB:
                     return None   # "can I use X for Y?", "do I have to...": the model, never a "Yes" because X is documented
                 sid = (self.detect(message).sensors or [None])[0]
                 return AppAnswer("yes_no", lead, [f"{self.k.sensors[sid].name} > Sensor details"] if sid else ["Block sheet"])
-            if not _PLAIN_LEAD.search(message) and not (self._sheet and _LOOKUP.search(message) and self.find_blocks(message, e)):
+            if not _PLAIN_LEAD.search(message) and not _ALL_BLOCKS.search(message) and not (self._sheet and _LOOKUP.search(message) and self.find_blocks(message, e)):
                 return None   # a statement, not a how / what / which / show question (a block name plus "locate / find / where" is a lookup)
         r = self._answer_inner(message, e, recent, hw_named, page_only)
         if self.apps and (r is None or r.kind != "not_documented") and _YN_START.search(message) and not (r is not None and r.kind in ("safety_stop", "yes_no")):

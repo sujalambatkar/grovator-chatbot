@@ -94,3 +94,19 @@ async def test_examples_beat_create_for_every_sensor(retriever):  # noqa: F811
         if llm.calls and llm.calls[-1][0]["content"] == BUILD_SYSTEM:
             bad.append(sid)
     assert not bad, bad[:8]
+
+
+@pytest.mark.asyncio
+async def test_every_sensor_gets_the_whole_guide_when_the_student_asks_for_all_the_steps(retriever):  # noqa: F811
+    """"<verb> a <sensor> project, give me all the steps in one go": the full guide (BUILD prompt + the all-at-once note), never a parts list with an offer."""
+    from app.llm.prompts import BUILD_SYSTEM
+    bad = []
+    tails = [", give me all the steps in one go", ". i want all the steps at once, not step by step", " - the full guide in one message please"]
+    for n, sid in enumerate(SENSORS):
+        name = K.sensors[sid].name.split(" (")[0]
+        llm = FakeLLM(guide_for(name))
+        svc = build(retriever, llm, **ON)
+        d = await turn(svc, f"{VERBS[n % 3]} a {name.lower()} project{tails[n % 3]}", f"ma-{n}")
+        if not llm.calls or llm.calls[-1][0]["content"] != BUILD_SYSTEM or "ALL the steps at once" not in sent(llm) or not d["answer"].startswith("Here are all the steps"):
+            bad.append((sid, d["answer"][:60]))
+    assert not bad, bad[:5]

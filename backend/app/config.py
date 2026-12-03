@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     cache_max_per_scope: int = 300
     cache_followups: bool = False      # off: a cached answer to a REWRITTEN query ignores what the user actually said
     enable_router_shortcut: bool = True
+    enable_select_llm: bool = True     # one small call lets the model choose the kit parts for ANY project (keyword list = fallback); named parts never pay it
     enable_resolve_llm: bool = True    # one small model call turns a short follow-up ("and the buzzer?", "why?") into a standalone question; first questions never pay it
     enable_canned: bool = True         # pre-written answers (0 tokens) for plain what-is / how-to-connect / which-pins questions
     lazy_summary: bool = True          # fold a turn into the summary only when it leaves the 2-turn window

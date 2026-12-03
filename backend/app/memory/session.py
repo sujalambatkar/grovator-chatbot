@@ -28,6 +28,8 @@ class SessionState:
     guide: list[str] = field(default_factory=list)  # the numbered steps of the last build guide the bot gave (the student follows them one by one)
     activity_kind: str = ""  # what the chat is working on NOW: "guide" (a build guide with steps) | "list" (ideas / parts the bot listed) | "" (facts only); replaced, never patched
     activity_sensors: list[str] = field(default_factory=list)  # the kit sensors of that activity, from the bot's own answer
+    all_mode: bool = False  # the last build guide was given ALL AT ONCE: "do the same for X" keeps that mode
+    on_steps: bool = False  # the LAST answer was a guide or one of its steps: only then do soft words ("ok", "stuck", "what if it fails") mean the current step
     step: int = 0  # the step the student is on (1-based; 0 = not started)
     answers: dict = field(default_factory=dict)  # question key -> {answer, sources, intent, grounded}: model answers of THIS session, reused for a repeat (0 tokens)
 
@@ -58,7 +60,7 @@ class SessionStore:
         return SessionState(summary=d.get("summary", ""), turns=[Turn(**t) for t in d.get("turns", [])],
                             focus=list(d.get("focus", [])), history_tokens=int(d.get("history_tokens", 0)), answers=dict(d.get("answers", {})),
                             sensor=str(d.get("sensor", "")), question=str(d.get("question", "")), topic=str(d.get("topic", "")),
-                            awaiting=list(d.get("awaiting", [])), guide=list(d.get("guide", [])), step=int(d.get("step", 0)),
+                            awaiting=list(d.get("awaiting", [])), guide=list(d.get("guide", [])), step=int(d.get("step", 0)), on_steps=bool(d.get("on_steps", False)), all_mode=bool(d.get("all_mode", False)),
                             activity_kind=str(d.get("activity_kind", "")), activity_sensors=list(d.get("activity_sensors", [])))
 
     async def save(self, user_id: str, session_id: str, state: SessionState) -> None:

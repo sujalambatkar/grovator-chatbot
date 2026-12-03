@@ -9,7 +9,9 @@ from app.memory.session import SessionState
 
 _SMALLTALK = re.compile(r"^\W*(?:hi+|hello+|hey+|thanks?|thank you|thx|ty|bye|good ?bye|cool|nice|great|awesome|wow|lol|got it|i see)\W*$", re.I)
 REFER = re.compile(
-    r"\b(?:again|repeat|once more|(?:first|second|third|next|previous|last|final) step|steps?\s*\d+|step (?:one|two|three|four|five|six)|next|done|finished|completed|did it|i did|what now|what else"
+    r"\bwhere (?:are|is) (?:the )?(?:other|others|rest|remaining)\b|\b(?:the )?other (?:\d|two|three|ones)\b|\b(?:the )?(?:rest|others|remaining)(?: of them| ideas| examples| ones| steps)?\b(?=\W*$)|\byou said (?:\d|two|three)\b"
+    r"|\bwhat (?:has|does|did) (?:it|that|this)\b[^?.!]{0,30}\b(?:to do with|related to|got to do)\b|\bhow (?:is|does) (?:it|that|this) (?:related|connect|connected) to\b|\bwhy (?:did you|are we|are you) (?:use|using|choose|choosing|pick|picking)\b"
+    r"|\b(?:again|repeat|once more|(?:first|second|third|next|previous|last|final) step|steps?\s*\d+|step (?:one|two|three|four|five|six)|next|done|finished|completed|did it|i did|what now|what else"
     r"|and then|then what|after (?:that|this)|go on|continue|keep going|go back|previous|before that|earlier|above|you said|you told|you mentioned|that|those|these|this one|the (?:first|second|third|last) (?:one|idea|part)"
     r"|explain|more (?:detail|details|info)|tell me more|why|how come|what do you mean|not clear|i don'?t understand|confused|stuck|doesn'?t work|not working|didn'?t work|error|ok(?:ay)?|yes|yeah|no|sure|then)\b", re.I)
 MAX_WORDS = 14
@@ -67,6 +69,22 @@ _PREV = re.compile(r"\b(?:previous|go back|back to|before that|last step)\b", re
 _NEXT = re.compile(r"\b(?:next|done|finished|completed|did (?:it|that)|i did|after (?:that|this)|then what|what now|go on|continue|keep going|and then)\b", re.I)
 
 
+# Does this message talk about the STEPS? (3 Dec: "explain with an example" after a fact answer got "Step 1 of 8" from a guide built much earlier.)
+# Explicit step words always count (a student may ask a side question and come back with "done, next"); soft words only right after a guide / step answer.
+_STEP_EXPLICIT = re.compile(r"\bsteps?\s*(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b)|\b(?:first|second|third|next|previous|last|final) step\b|\b(?:done|finished|completed)\b|\bdid (?:it|that)\b|\bi did\b"
+                            r"|\bnext\b|\bgo back\b|\bwhat now\b|\bwhat do i do (?:first|now)\b|\bcontinue\b|\bkeep going\b|\bgo on\b|\bafter (?:that|this)\b|\band then\b|\bthen what\b|\bwhere (?:do|should) (?:i|we) (?:start|begin)\b", re.I)
+_STEP_SOFT = re.compile(r"\bstuck\b|\bnot working\b|doesn'?t work|didn'?t work|\berror\b|\bwhat if\b|\bhelp\b|\bwrong\b|\b(?:ok(?:ay)?|yes|yeah|sure|got it)\b$", re.I)
+
+
+def about_steps(message: str, state: SessionState) -> bool:
+    """True when a guide exists and this message is about its steps."""
+    if not state.guide:
+        return False
+    if _STEP_EXPLICIT.search(message):
+        return True
+    return state.on_steps and bool(_STEP_SOFT.search(message.strip()))
+
+
 def step_note(message: str, state: SessionState) -> str:
     """Moves `state.step` for this message and returns the STEP NOTE for the model ("" when the chat has no guide)."""
     k = len(state.guide)
@@ -109,6 +127,7 @@ def update_activity(state: SessionState, message: str, answer: str, sensors_in, 
         ids = list(dict.fromkeys(sensors_in(answer)))[:3]
         state.guide, state.step = numbered_steps(answer, 1), 0
         state.activity_kind, state.activity_sensors = "guide", ids
+        state.on_steps = True
         if ids:
             state.sensor = ids[0]
         return
@@ -151,7 +170,30 @@ def step_reply(state: SessionState) -> str:
         return ""
     if state.step > k:
         n = k
-    return f"Step {n} of {k}: {state.guide[n - 1]}\n\nTell me when it is done and I'll give you the next step."
+    title, _, desc = state.guide[n - 1].partition(": ")
+    body = f"\n- Do: {desc.rstrip('.')}." if desc else ""
+    return f"**Step {n} of {k}: {title}**\n{body}\n\nSay \"done\" when you're ready for the next step."
 
 
 LOOP_REPLY = "I think I just told you that. Which block did you add last? Tell me and I'll give you the next step."
+
+
+def all_steps_reply(state: SessionState, remaining: bool) -> str:
+    """"give me all the steps" / "all the remaining steps" with a guide in the chat: its steps in one answer, from the guide, 0 tokens."""
+    k = len(state.guide)
+    if not k:
+        return ""
+    start = state.step + 1 if remaining and state.step >= 1 else 1
+    if start > k:
+        return "You have already done every step. Want to test it, or change something?"
+    test = ""
+    lines = []
+    for i in range(start, k + 1):
+        title, _, desc = state.guide[i - 1].partition(": ")
+        if title.strip().lower() == "test":
+            test = desc.strip()
+            continue
+        item = f"**{title}**: {desc}" if desc else f"**{title}**"
+        lines.append(f"{i}. {item}" if start == 1 else f"- **Step {i}**: {item}")
+    head = "Here are all the steps, in one go:" if start == 1 else f"Here are the remaining steps, from step {start}:"
+    return head + "\n\n" + "\n".join(lines) + (f"\n\n**Test**\n{test}" if test else "")

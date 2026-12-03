@@ -4,6 +4,7 @@ L1 input guardrails -> budget -> L2 semantic cache -> L3 router (or free shortcu
 L4 retrieval -> L5 compression -> L6 answer -> L7 output guardrails -> L8 post-processing (turn, lazy summary, cache store, usage log).
 """
 import asyncio
+import json
 import logging
 from pathlib import Path
 import math
@@ -15,10 +16,11 @@ from dataclasses import replace as dc_replace
 from typing import Any
 
 from app.chat.budget import OUTPUT_CAP, TurnBudget
-from app.chat.appkb import GENERAL_CUE, AppAnswer, AppKB, Entities, with_health_note
+from app.chat.appkb import _ALL_BLOCKS, GENERAL_CUE, AppAnswer, AppKB, Entities, with_health_note
 from app.chat.splitter import split_questions, strip_greeting
-from app.guardrails.format import fix_count_intro, structure, teacher_pointer, unnumber_single, is_yes_no, renumber, strip_meta, arithmetic_errors, drop_empty_tail, drop_stray_verdict, mentions_wiring, plain_math, strip_wiring, trim_cut_off
-from app.chat.flow import LOOP_REPLY, asks_to_start, deflects_from_guide, is_repeat_of, refers_to_answer, step_note, step_reply, update_activity
+from app.guardrails.format import list_promise, drop_needless_disclaimer, drop_self_correction, fix_count_intro, structure, teacher_pointer, unnumber_single, is_yes_no, renumber, strip_meta, arithmetic_errors, drop_empty_tail, drop_stray_verdict, mentions_wiring, plain_math, strip_wiring, trim_cut_off
+from app.chat import chitchat
+from app.chat.flow import LOOP_REPLY, about_steps, all_steps_reply, asks_to_start, deflects_from_guide, is_repeat_of, refers_to_answer, step_note, step_reply, update_activity
 from app.chat.resolve import MORE_ABOUT_ALL, build_input, needs_model, note_answer, parse_question, resolve
 from app.guardrails.safety import safety_warnings, strip_unsafe_instructions
 from app.chat.canned import CannedAnswers
@@ -35,7 +37,7 @@ from app.guardrails.input import check_input
 from app.guardrails.output import OutputVerdict, check_output, cited_sources, unsupported_parts, unsupported_pins, unsupported_voltages
 from app.llm.llm_client import LLMClient, LLMError
 from app.llm.prompts import (
-    CONVERSE_SYSTEM, PARTS_SYSTEM, RESOLVE_SYSTEM,
+    ABOUT_REPLY, ACK_REPLY, UNDERSTOOD_REPLY, VAGUE_REPLY, YOURE_WELCOME_REPLY, CONVERSE_SYSTEM, OUTLINE_SYSTEM, PARTS_SYSTEM, RESOLVE_SYSTEM, SELECT_SYSTEM,
     ANSWER_SYSTEM, BUDGET_REPLY, BUILD_SYSTEM, EXPLAIN_SYSTEM, IDEAS_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
     UNVERIFIED_PIN_REPLY,
 )
@@ -146,13 +148,18 @@ _BUILD_ANY = re.compile(r"\b(?:let'?s|lets|i want to|i wanna|help me|can we|i ne
 # "give some examples" / "show me ideas": the student wants IDEAS even when the sentence also says "create" (3 Dec)
 _EXAMPLES = re.compile(r"\bexamples?\b|\bideas?\b|\bsome (?:applications|projects)\b|\bwhat (?:can|could) (?:i|we) (?:build|make)\b", re.I)
 _ALARM = re.compile(r"\b(?:alarm|alert|beep\w*|buzz\w*|warn\w*|siren|notify|notification)\b", re.I)
-_PURPOSE_STOP = set("""okay ok lets let build make create design do start help want need wanna can the a an my our this that these those it for with using use some please just application app project system
+# "give me all the steps in one go": the student chooses everything at once instead of step by step (3 Dec)
+_ALL_STEPS = re.compile(r"\ball (?:of )?(?:the |these |those |my )?(?:remaining |rest of the |other )?(?:steps|instructions)\b|\ball steps\b|\b(?:in|at) (?:one|a single) (?:go|shot|message|reply|answer|time)\b|\bat once\b"
+                        r"|\b(?:full|complete|entire|whole) (?:steps|guide|instructions|process|procedure|list of steps)\b|\b(?:not|instead of|without|don'?t want|dont want|no need for|no more) step[- ]by[- ]step\b"
+                        r"|\bnot one by one\b|\bthe rest of the steps\b|\bremaining steps\b|\beverything at once\b|\bgive everything\b", re.I)
+_PURPOSE_STOP = set("""all entire whole full complete once remaining rest instructions process guide one go message reply answer single shot time everything other theseokay ok lets let build make create design do start help want need wanna can the a an my our this that these those it for with using use some please just application app project system
   steps step how to and me i we you of on in at is are be give show tell yes now then first one more also know those these them thing things stuff something anything what whats where when why
   by from into out up down well sure thanks thank very really""".split())
 # "all the sensors required for a smart home and the steps", "problem statement": which parts fit comes FIRST (the problem route); the build guide
 # is for parts that are already chosen (2 Dec: this went to the build guide and used the first sensors of the bot's own catalog list)
 _PARTS_FIRST = re.compile(r"\bproblem statements?\b|\b(?:all |which |what |the |any )?(?:the )?sensors? (?:are |is )?(?:required|needed|necessary|to use|i need|should i use|can i use)\b"
-                          r"|\bwhat (?:type|kind|sort)s? of (?:sensors?|parts|components)\b", re.I)
+                          r"|\bwhat (?:type|kind|sort)s? of (?:sensors?|parts|components)\b"
+                          r"|\bwhich\b[^?.!]{0,50}\b(?:used|needed|required|use|need|suit\w*)\b[^?.!]{0,12}\b(?:in|for|by)\b[^?.!]{0,40}\b(?:project|application|system|home|house|farm|school|car|station|app)\b", re.I)
 # "what can I build for a smart home", "project ideas for farmers": ideas for a purpose with no sensor named
 _IDEAS_FOR = re.compile(r"\bwhat (?:can|could|should|do) (?:i|we) (?:build|make|create|design)\b|\b(?:project|application|app) ideas?\b|\bideas? for\b", re.I)
 _PICK = re.compile(r"^\W*(?:(?:ok(?:ay)?|yes|so|now)[\s,]*)*(?:(?:let'?s|lets|i(?:'ll| will| want to)?|can we|we can|please)\s+)*(?:start|begin|go|do|try|pick|choose|take|build|make|create)?\s*(?:with\s+)?"
@@ -370,9 +377,23 @@ class ChatService:
             return
         if self.s.enable_resolve_llm and self.appkb and not _COMPLAINT.match(message) and not _INSIST.match(message):
             named = self.appkb.detect(message)
-            if not (self.s.enable_converse and refers_to_answer(message, state, False)) and needs_model(message, state, bool(named.sensors or named.blocks or named.applications or named.kits or self.appkb.bare_word_sensor(message))):
+            if not (self.s.enable_converse and refers_to_answer(message, state, False)) and not self.appkb.is_example_request(message) and needs_model(message, state, bool(named.sensors or named.blocks or named.applications or named.kits or self.appkb.bare_word_sensor(message))):
                 message, spent = await self._resolve_with_model(p, state, message)
                 base["router_tokens"] += spent
+        if not res.kind:   # small talk the bot answers itself, 0 tokens (3 Dec: "interesting" got a paragraph about a random sensor)
+            small = None
+            if chitchat.is_thanks(message):
+                small = YOURE_WELCOME_REPLY
+            elif chitchat.is_about_me(message):
+                small = ABOUT_REPLY
+            elif chitchat.is_ack(message) and not (state.on_steps and chitchat.BARE_OK.fullmatch(message.strip())):
+                small = UNDERSTOOD_REPLY if chitchat.is_understood(message) else ACK_REPLY
+            elif chitchat.is_vague(message, bool(state.turns)):   # nothing to go on: an honest "tell me more" (3 Dec)
+                small = VAGUE_REPLY
+            if small:
+                async for ev in self._serve_app(p, sid, state, message, AppAnswer("chitchat", small, [], grounded=True), {**base, "naive_tokens": 0}, None, keep_question=True, intent=Intent.smalltalk):
+                    yield ev
+                return
         if _COMPLAINT.match(message):   # "you are not answering properly": an apology only, 0 tokens
             base = {**base, "intent": Intent.smalltalk.value, "naive_tokens": 0}
             yield {"type": "meta", **base}
@@ -396,17 +417,31 @@ class ChatService:
                 async for ev in self._build_guide(p, sid, state, message, ents, base):   # "lets start with the first one" after a list of ideas
                     yield ev
                 return
+            same_mode = state.all_mode and bool(re.search(r"\b(?:the )?same\b", message)) and bool(_BUILD.search(message) or _BUILD_ANY.search(message))   # "do the same for X": keeps the mode
+            if (_ALL_STEPS.search(message) or same_mode) and not self.appkb.apps:   # everything at once, as the student asked
+                if state.guide and not ents.sensors and not self._has_purpose(message):   # the guide already in the chat: its steps, 0 tokens
+                    text = all_steps_reply(state, remaining=bool(re.search(r"\b(?:remaining|rest|left)\b", message, re.I)))
+                    async for ev in self._serve_app(p, sid, state, message, AppAnswer("steps", text, [], grounded=True), base, None):
+                        yield ev
+                    return
+                first = ents
+                if not ents.sensors and not self._has_purpose(message) and state.activity_kind == "list" and state.activity_sensors:   # after a list of parts: a first project from THOSE
+                    first = Entities(sensors=self._first_project(state.activity_sensors), kits=list(ents.kits))
+                async for ev in self._build_guide(p, sid, state, message, first, base, all_at_once=True):
+                    yield ev
+                return
             if (state.turns and not state.guide and state.activity_kind == "list" and state.activity_sensors and asks_to_start(message) and not ents.sensors and not _PLURAL_REF.search(message)
                     and not self.appkb.apps):   # "whats step 1 to create this application" after a list of parts: a first mini-project from THOSE parts
                 first = self._first_project(state.activity_sensors)
                 async for ev in self._build_guide(p, sid, state, message, Entities(sensors=first, kits=list(ents.kits)), base):
                     yield ev
                 return
-            if self.s.enable_converse and refers_to_answer(message, state, bool(ents.sensors or ents.blocks or ents.applications or ents.kits)):
+            if self.s.enable_converse and not _ALL_BLOCKS.search(message) and not _PARTS_FIRST.search(message) and refers_to_answer(message, state, bool(ents.sensors or ents.blocks or ents.applications or ents.kits)):
                 # "what is the first step", "done next", "why", "explain that again": about the bot's OWN answers, so the model reads the chat (chat/flow.py)
                 facts = self._focus_facts(state, wiring=mentions_wiring(message))
-                async for ev in self._general(p, sid, state, message, message, base, extra_note=step_note(message, state) + (f"KIT FACTS:\n{facts}\n\n" if facts else ""),
-                                              system=CONVERSE_SYSTEM, converse=True, knowledge=facts):
+                stepping = about_steps(message, state)   # only a message ABOUT the steps gets the STEP NOTE and the progress bar
+                async for ev in self._general(p, sid, state, message, message, base, extra_note=(step_note(message, state) if stepping else "") + (f"KIT FACTS:\n{facts}\n\n" if facts else ""),
+                                              system=CONVERSE_SYSTEM, converse=True, knowledge=facts, stepping=stepping):
                     yield ev
                 return
             if (_BUILD.search(message) or _BUILD_ANY.search(message)) and not _EXAMPLES.search(message) and not self.appkb.apps and not (_PARTS_FIRST.search(message) and not ents.sensors):   # one project, step by step: parts, connections and blocks from the files
@@ -421,8 +456,11 @@ class ChatService:
                         yield ev
                     return
                 prev = state.turns[-1].assistant
-                one = ("\n\nThe student wants ONE new example of this topic: give only that example in 2 to 4 short sentences, different from the "
-                       "examples already given. Do not repeat the explanation." if self.appkb.is_example_request(message) else "")
+                many = bool(re.search(r"\bsome\b|\bexamples\b|\bfew\b|\bseveral\b", message, re.I)) and not re.search(r"\b(?:another|one more|a new|one)\b", message, re.I)
+                one = (("\n\nThe student wants SEVERAL examples of this topic: give exactly 3 short, different examples as a numbered list (one or two sentences each) under a first line "
+                        "\"Here are 3 examples:\". Do not repeat the explanation." if many else
+                        "\n\nThe student wants ONE new example of this topic: give only that example in 2 to 4 short sentences, different from the "
+                        "examples already given. Do not repeat the explanation.") if self.appkb.is_example_request(message) else "")
                 async for ev in self._general(p, sid, state, message, message, base, extra_note="PREVIOUS ANSWER:\n" + truncate_tokens(prev, 700) + one + "\n\n",
                                               system=REWRITE_SYSTEM, no_wiring=not mentions_wiring(prev), prev_in_note=True):
                     yield ev
@@ -705,7 +743,7 @@ class ChatService:
             yield {"type": "error", "message": "The assistant is busy right now. Please try again."}
             return
         raw = drop_stray_verdict(message, _CITATION.sub("", raw))  # the model sometimes emits fake citation markers; no "Yes." on a "what is" question
-        raw = self._tidy(raw, final)
+        raw = self._tidy(raw, final, named=self._names_part(message))
         try:
             raw, final = await self._block_guard(raw, final, messages, generate, message, budget)
         except LLMError:
@@ -805,6 +843,13 @@ class ChatService:
         words = re.findall(r"[a-z]{3,}", m.group(1) if m else message.lower())
         return any(w not in _PURPOSE_STOP and not re.match(r"^(?:p*rojects?|applicat\w*|ideas?|exampl\w*|steps?|tutorial|guide)$", w) for w in words)
 
+    def _names_part(self, message: str) -> bool:
+        """Did the student name a sensor / block / application? (Then an honest "I don't have that detail" is useful; otherwise it is noise.)"""
+        if not self.appkb:
+            return True
+        e = self.appkb.detect(message)
+        return bool(e.sensors or e.blocks or e.applications or self.appkb.bare_word_sensor(message))
+
     def _sensor_ids(self, text: str) -> list[str]:
         """The kit sensors a text names. A list line led by a short title ("**Motion**: detects people") counts as naming that sensor."""
         k = self.appkb.k.sensors
@@ -830,14 +875,14 @@ class ChatService:
         return e
 
     async def _serve_app(self, p: Principal, sid: str, state: SessionState, message: str, ans: AppAnswer, base: dict,
-                         page_doc: Doc | None) -> AsyncIterator[Event]:
-        base = {**base, "intent": Intent.platform_faq.value, "shortcut": True, "naive_tokens": self._naive(p, page_doc, state, message)}
+                         page_doc: Doc | None, keep_question: bool = False, intent: Intent | None = None) -> AsyncIterator[Event]:
+        base = {**base, "intent": (intent or Intent.platform_faq).value, "shortcut": True, "naive_tokens": self._naive(p, page_doc, state, message)}
         yield {"type": "meta", **base}
         text = teacher_pointer(with_health_note(message, ans.text))
         out = check_output(text, source_text=text, secrets=self._secrets(p))
         for chunk in _chunks(out.text):
             yield {"type": "token", "t": chunk}
-        await self._persist_turn(p, sid, state, message, out.text)
+        await self._persist_turn(p, sid, state, message, out.text, keep_question=keep_question)
         yield self._done(base, out.text, grounded=ans.grounded and ans.kind != "not_documented", sources=ans.sources, canned=ans.kind,
                          refused_reason="not_documented" if ans.kind == "not_documented" else None, standalone_query=message,
                          connection_table=ans.table, block_stack=ans.blocks, code_blocks=ans.code, images=ans.images, footer=ans.footer,                          input_tokens=0, output_tokens=0, tokens_total=0, naive_tokens=base["naive_tokens"])
@@ -880,7 +925,7 @@ class ChatService:
 
     async def _general(self, p: Principal, sid: str, state: SessionState, message: str, query: str, base: dict, extra_note: str = "", system: str = GENERAL_SYSTEM, no_wiring: bool = False,
                        knowledge: str | None = None, sources: list[str] | None = None, prev_in_note: bool = False, no_pins: bool = False,
-                       history: bool = True, real_steps: bool = False, converse: bool = False) -> AsyncIterator[Event]:
+                       history: bool = True, real_steps: bool = False, converse: bool = False, intro: str = "", stepping: bool = False) -> AsyncIterator[Event]:
         """General technology/science question: model knowledge, no retrieval, no 'from the docs' claim.
         With `knowledge` (a sensor record) the answer is grounded in that record: pins and voltages must come from it."""
         base = {**base, "intent": Intent.general_tech.value}
@@ -919,6 +964,16 @@ class ChatService:
                     if fin and fin2:
                         fin2 = dc_replace(fin2, input_tokens=fin.input_tokens + fin2.input_tokens, output_tokens=fin.output_tokens + fin2.output_tokens)
                     fin, raw = fin2, raw2
+            want, got = list_promise(raw)   # "Here are 3 ideas:" over ONE idea (3 Dec): one retry that names what is missing
+            if got < want:
+                more = [*msgs[:-1], {"role": "user", "content": msgs[-1]["content"] + f"\n\nYou promised {want} items but wrote only {got}. Write all {want}, each in one or two short sentences."}]
+                if budget.can_retry(more):
+                    log.info("list_promise_retry want=%d got=%d", want, got)
+                    fin2, raw2 = await once(more)
+                    if raw2 and list_promise(raw2)[1] >= got:
+                        if fin and fin2:
+                            fin2 = dc_replace(fin2, input_tokens=fin.input_tokens + fin2.input_tokens, output_tokens=fin.output_tokens + fin2.output_tokens)
+                        fin, raw = fin2, raw2
             direct = [*msgs[:-1], {"role": "user", "content": msgs[-1]["content"] + "\n\nAnswer the question itself now from general knowledge, "
                                                                                      "in 2 to 4 short lines. Do not tell the student to look elsewhere."}]
             if is_deflection(message, raw) and budget.can_retry(direct):   # 1 Dec: "give examples of ultrasonic applications" got "check your kit documentation"
@@ -928,7 +983,7 @@ class ChatService:
                     if fin and fin2:
                         fin2 = dc_replace(fin2, input_tokens=fin.input_tokens + fin2.input_tokens, output_tokens=fin.output_tokens + fin2.output_tokens)
                     fin, raw = fin2, raw2
-            raw = self._tidy(drop_stray_verdict(message, raw), fin)
+            raw = self._tidy(drop_stray_verdict(message, raw), fin, named=self._names_part(message))
             if no_wiring or no_pins:
                 raw = strip_wiring(raw, pins_only=not no_wiring)
 
@@ -974,7 +1029,7 @@ class ChatService:
             out = OutputVerdict(UNVERIFIED_PIN_REPLY, "replaced", "unsupported_pin")  # never name a pin or voltage the record does not contain
         blocked = out.action == "replaced"
         text = out.text if blocked else with_health_note(message, renumber(out.text))
-        if converse and not blocked and state.guide and state.step:   # the answer must explain THE step the code says (3 Dec live: "Step 2" for step 1)
+        if converse and stepping and not blocked and state.guide and state.step:   # the answer must explain THE step the code says (3 Dec live: "Step 2" for step 1)
             want = min(state.step, len(state.guide))
             m = re.match(r"\W*Step (\d+) of \d+", text)
             if m and int(m.group(1)) != want:
@@ -991,16 +1046,18 @@ class ChatService:
                 if m and int(m.group(1)) != want:
                     text = step_reply(state)
         if converse and not blocked:
-            if state.guide and deflects_from_guide(text) and step_reply(state):
+            if stepping and state.guide and deflects_from_guide(text) and step_reply(state):
                 text = step_reply(state)   # "I don't have the next steps" with the guide in the chat: the step itself, from the guide
             elif state.turns and len(message.split()) <= 6 and is_repeat_of(text, state.turns[-1].assistant):
                 text = LOOP_REPLY
+        if intro and not blocked and not re.match(r"\W*(?:great|nice|sure|here|you can)\b", text, re.I):   # a friendly lead-in, from code so it is never forgotten (3 Dec)
+            text = f"{intro}\n\n{text}"
         for chunk in _chunks(text):
             yield {"type": "token", "t": chunk}
         if not blocked:
-            await self._persist_turn(p, sid, state, message, text)
+            await self._persist_turn(p, sid, state, message, text, on_steps=stepping)
         gave_up = text.startswith("I don't have that") and len(re.findall(r"[A-Za-z]+", text)) < 25   # only the "I don't have that information yet" reply: not an answer
-        progress = {"step": min(state.step, len(state.guide)), "of": len(state.guide)} if converse and state.guide and state.step and not blocked else None   # "Step 2 of 7" in the widget
+        progress = {"step": min(state.step, len(state.guide)), "of": len(state.guide)} if converse and stepping and state.guide and state.step and not blocked else None   # "Step 2 of 7" in the widget
         yield self._done(base, text, grounded=knowledge is not None and not blocked and not gave_up, refused_reason=out.reason if blocked else None, sources=sources or [], progress=progress,
                          input_tokens=fin.input_tokens if fin else 0, output_tokens=fin.output_tokens if fin else 0,
                          model=fin.model if fin else None, standalone_query=query, truncated=bool(fin and fin.finish_reason == "length"),
@@ -1015,7 +1072,7 @@ class ChatService:
         Never cut: the system rules, the question, the first lines of the notes (what the sensor is, its blocks)."""
         hist = self._compact_history(state, last_answer=not prev_in_note, full=full) if history else []   # a build guide is self-contained (1 Dec: it re-answered old questions)
         moved: list[str] = []
-        note_x, last_cap, sum_cap = extra_note, self.s.general_history_tokens, self.s.summary_max_tokens
+        note_x, last_cap, sum_cap = extra_note, (self.s.followup_message_tokens if full else self.s.general_history_tokens), self.s.summary_max_tokens   # a chat keeps its last answer long: a cut copy made the model "correct" it (3 Dec)
         q = f"QUESTION: {truncate_tokens(query, 300)}"
 
         def build() -> tuple[list[dict[str, str]], str]:
@@ -1024,7 +1081,10 @@ class ChatService:
             note = earlier + (note_x.rstrip() + "\n\n" if note_x.strip() else "") + project
             h = [dict(m) for m in hist]
             if h and h[-1]["role"] == "assistant" and not prev_in_note:
-                h[-1]["content"] = truncate_tokens(h[-1]["content"], last_cap)
+                cut = truncate_tokens(h[-1]["content"], last_cap)
+                if cut != h[-1]["content"] and "student saw the complete answer" not in cut:
+                    cut += "\n(Shortened here. The student saw the complete answer.)"
+                h[-1]["content"] = cut
             return [system_msg, *h, {"role": "user", "content": note + q}], note
 
         steps = ["older"] * max(0, len(hist) // 2 - 1) + ["pins", "faq", "last100", "summary40", "last40", "nohist", "summary30", "notes"]
@@ -1090,6 +1150,8 @@ class ChatService:
             last = i == len(turns) - 1
             if full:   # a conversation: every recent turn as it was said (2 Dec), each answer cut only when it is huge
                 ans = truncate_tokens(t.assistant, self.s.followup_message_tokens)
+                if ans != t.assistant:   # never let the model think its own long answer was incomplete (3 Dec: it "corrected" a list it only saw shortened)
+                    ans += "\n(Shortened here. The student saw the complete answer.)"
             elif last and last_answer:
                 ans = truncate_tokens(t.assistant, self.s.general_history_tokens)
             elif last:
@@ -1102,11 +1164,11 @@ class ChatService:
         return out
 
     @staticmethod
-    def _tidy(raw: str, fin) -> str:
+    def _tidy(raw: str, fin, named: bool = True) -> str:
         """A model answer as students read it: no unfinished tail when the token limit cut it, no LaTeX."""
         if fin is not None and getattr(fin, "finish_reason", None) == "length":
             raw = trim_cut_off(raw)
-        return structure(fix_count_intro(unnumber_single(drop_empty_tail(teacher_pointer(strip_meta(strip_unsafe_instructions(plain_math(raw)))))))) or raw
+        return structure(fix_count_intro(unnumber_single(drop_empty_tail(drop_needless_disclaimer(drop_self_correction(teacher_pointer(strip_meta(strip_unsafe_instructions(plain_math(raw))))), named))))) or raw
 
     async def _block_guard(self, raw: str, fin, msgs: list[dict[str, str]], gen, message: str, budget: TurnBudget | None = None):
         """Never show a block that is not in the block sheet: one strict retry with the real names (if the budget has room), then drop the
@@ -1220,7 +1282,7 @@ class ChatService:
                          standalone_query=hit.question, input_tokens=0, output_tokens=0,
                          tokens_total=0, naive_tokens=naive)
 
-    async def _persist_turn(self, p: Principal, sid: str, state: SessionState, message: str, answer: str, keep_question: bool = False) -> None:
+    async def _persist_turn(self, p: Principal, sid: str, state: SessionState, message: str, answer: str, keep_question: bool = False, on_steps: bool = False) -> None:
         """Save the turn; fold into the rolling summary lazily (only a turn that leaves the 2-turn window)."""
         if keep_question:
             q = state.question
@@ -1228,6 +1290,7 @@ class ChatService:
             state.question = q
         else:
             note_answer(state, message, answer)
+            state.on_steps = on_steps   # a new guide (update_activity) switches it back on
             if self.appkb:
                 topicish = bool(_IDEAS.search(message) or _PROBLEM.search(message) or _PARTS_FIRST.search(message) or _IDEAS_FOR.search(message) or self.appkb.purpose_list_q(message))
                 update_activity(state, message, answer, self._sensor_ids, topicish)
@@ -1249,6 +1312,25 @@ class ChatService:
             await self.sessions.save(p.user_id, sid, state)
             self._spawn(self._update_summary(p, sid, message, answer))
 
+    async def _select_parts(self, p: Principal, state: SessionState, message: str) -> tuple[list[str], int]:
+        """The model chooses the kit parts for ANY project from the whole parts list (ids); anything wrong or any failure -> ([], 0) and the keyword list decides.
+        The connections and block names of the chosen parts still come from the kit data, never from the model."""
+        kb = self.appkb
+        user = (f"CHAT TOPIC: {state.topic or '-'}\nEARLIER REQUEST: {state.question or '-'}\nPROJECT: {' '.join(message.split())[:300]}\nPARTS:\n{kb.part_menu()}")
+        try:
+            res = await self.llm.chat(model=self.s.router_model, max_tokens=120, json_mode=True,
+                                      messages=[{"role": "system", "content": SELECT_SYSTEM}, {"role": "user", "content": user}])
+        except Exception:
+            return [], 0
+        spent = res.input_tokens + res.output_tokens
+        await self._record(p, spent, "router")
+        try:
+            raw = json.loads(res.text).get("ids", [])
+        except Exception:
+            return [], spent
+        ids = [x for x in dict.fromkeys(str(i).strip() for i in raw if isinstance(i, (str, int))) if x in kb.k.sensors and kb.k.sensors[x].kit_connections]
+        return ids[:4], spent
+
     async def _resolve_with_model(self, p: Principal, state: SessionState, message: str) -> tuple[str, int]:
         """One small call: the short follow-up as a standalone question. Any failure or odd result keeps the student's own words."""
         try:
@@ -1263,11 +1345,11 @@ class ChatService:
             q = message
         return q, spent
 
-    async def _build_guide(self, p: Principal, sid: str, state: SessionState, message: str, ents: Entities, base: dict) -> AsyncIterator[Event]:
+    async def _build_guide(self, p: Principal, sid: str, state: SessionState, message: str, ents: Entities, base: dict, all_at_once: bool = False) -> AsyncIterator[Event]:
         """The sensors of the project: named now, else the one being discussed (or the parts of the ideas just given), else the ones whose
         description fits what the project is for. Then a short guide: parts, connections, blocks (names checked by the block guard)."""
         kb = self.appkb
-        if state.turns and _PLURAL_REF.search(message) and not ents.sensors:   # "how do I create THESE projects": each idea's parts and blocks
+        if state.turns and _PLURAL_REF.search(message) and not ents.sensors and not all_at_once:   # "how do I create THESE projects": each idea's parts and blocks
             each = kb.ideas_parts(state.turns[-1].assistant)
             if each:
                 async for ev in self._serve_app(p, sid, state, message, each, base, None):
@@ -1276,12 +1358,22 @@ class ChatService:
         ids = [x for x in ents.sensors if x in kb.k.sensors and kb.k.sensors[x].kit_connections]
         if not ids and state.turns:   # "let's build the second one" / "build the automatic classroom lights": that idea's parts
             ids = kb.idea_choice(state.turns[-1].assistant, message)
+        if not ids and self.s.enable_select_llm and not ents.sensors and self._has_purpose(message):   # the MODEL chooses the parts for any project (3 Dec: "self driving car" got the parking parts)
+            ids, spent = await self._select_parts(p, state, message)
+            base = {**base, "router_tokens": base.get("router_tokens", 0) + spent}
         if not ids:   # what the message says it is FOR ("parking helper" -> the ultrasonic sensor); before any remembered sensor (3 Dec: a stale Servo won)
             ids = kb.sensors_for_project(message)
         if not ids and not self._has_purpose(message) and state.sensor and state.sensor != "-" and state.sensor in kb.k.sensors:
             ids = [state.sensor]   # only "this project" / "it": the sensor the chat is on
         if not ids and state.turns and kb.ideas_parts(state.turns[-1].assistant):   # only an IDEAS list names the parts of "the project", never a catalog list
             ids = [x for x in kb.detect(state.turns[-1].assistant).sensors if kb.k.sensors.get(x) and kb.k.sensors[x].kit_connections][:3]
+        if not ids and self._has_purpose(message) and all_at_once:   # everything at once for a project the files do not map: parts AND the whole outline
+            parts = kb.part_names()
+            state.topic = " ".join(message.split())[:200]
+            async for ev in self._general(p, sid, state, message, message, base, extra_note="KIT PARTS: " + parts + "\n\n", system=OUTLINE_SYSTEM, knowledge=parts,
+                                          sources=["Grovator kit parts list"], no_pins=True):
+                yield ev
+            return
         if not ids and self._has_purpose(message):   # a project the files do not map ("plant watering buddy"): the model picks the parts from the kit's list, then offers the guide
             parts = kb.part_names()
             state.topic = " ".join(message.split())[:200]
@@ -1296,11 +1388,19 @@ class ChatService:
         if _ALARM.search(f"{message} {state.topic}") and not any("buzzer" in kb.k.sensors[x].name.lower() for x in ids):   # an alarm needs the buzzer (3 Dec: it was missing)
             buzzer = next((x for x, sn in kb.k.sensors.items() if sn.name.lower().startswith("buzzer") and sn.kit_connections), None)
             if buzzer:
-                ids = [*ids, buzzer][:3]
+                ids = [*ids, buzzer][:4]
         state.sensor = ids[0]
+        state.all_mode = all_at_once
         notes = kb.build_notes(ids)
+        short = [f"the {kb.k.sensors[x].name.split(' (')[0]}" for x in ids]
+        names = short[0] if len(short) == 1 else ", ".join(short[:-1]) + " and " + short[-1]
+        intro = (f"Here are all the steps, in one go. You can build this with {names}:" if all_at_once
+                 else f"Great idea! You can build this with {names}. Here's how, step by step:")
+        if all_at_once:
+            notes += ("\n\nThe student wants ALL the steps at once, not step by step: after each block name write ONE short sentence (up to 16 words) saying what to do. "
+                      "Do not end with an offer to go step by step.")
         async for ev in self._general(p, sid, state, message, message, base, extra_note=notes + "\n\n", system=BUILD_SYSTEM, knowledge=notes,
-                                      sources=[f"{kb.k.sensors[x].name} > Sensor details" for x in ids[:3]], history=False, real_steps=True):
+                                      sources=[f"{kb.k.sensors[x].name} > Sensor details" for x in ids[:4]], history=False, real_steps=True, intro=intro):
             yield ev
 
     def _naive(self, p: Principal, page_doc: Doc | None, state: SessionState, message: str) -> int:

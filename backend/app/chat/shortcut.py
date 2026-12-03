@@ -17,7 +17,7 @@ _GREET = r"(?:(?:hi|hello|hey)\W+)?"
 _HOW_ARE_YOU = re.compile(rf"^\W*{_GREET}(?:how are you|how'?s it going|how do you do|what'?s up|how have you been)(?:\s+(?:doing|going|today|now|there|buddy|friend|bot))*\W*$", re.I)
 _WHO_ARE_YOU = re.compile(rf"^\W*{_GREET}(?:who are you|what are you|what'?s your name|what is your name|tell me about yourself|introduce yourself|"
                           r"are you (?:a |an )?(?:bot|robot|ai|human|real|person|chatbot))(?:\s+\w+){0,2}\W*$", re.I)
-THANKS_REPLY = "You're welcome! Ask me anything about Grovator, its kits or block coding."
+THANKS_REPLY = "You're welcome!"
 
 # Platform-specific words only. Generic words ("if", "run", "line", "turn", "display", "log"...) are deliberately NOT here:
 # they appear in follow-ups like "what if the number never changes?" and must not make a message look standalone.

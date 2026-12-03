@@ -5,7 +5,7 @@ from pathlib import Path
 
 # Phase 2-4 suites assert baseline behaviour: run them with the Phase 5 optimisations off.
 # Phase 5 tests switch them on explicitly via Settings(...).
-for _flag in ("ENABLE_SEMANTIC_CACHE", "ENABLE_ROUTER_SHORTCUT", "LAZY_SUMMARY", "ENABLE_COMPRESSION", "ENABLE_CANNED", "ENABLE_RESOLVE_LLM", "ENABLE_CONVERSE"):
+for _flag in ("ENABLE_SEMANTIC_CACHE", "ENABLE_ROUTER_SHORTCUT", "LAZY_SUMMARY", "ENABLE_COMPRESSION", "ENABLE_CANNED", "ENABLE_RESOLVE_LLM", "ENABLE_CONVERSE", "ENABLE_SELECT_LLM"):
     os.environ[_flag] = "false"
 os.environ["USAGE_LOG_DIR"] = ""
 os.environ["HISTORY_TURNS"] = "2"           # the legacy suites assert a 2-turn window; production default is 4
@@ -23,7 +23,7 @@ import pytest_asyncio
 from app.config import get_settings
 from app.core.auth import Principal
 from app.llm.llm_client import LLMResult
-from app.llm.prompts import RESOLVE_SYSTEM, ROUTER_SYSTEM, SUMMARY_SYSTEM
+from app.llm.prompts import RESOLVE_SYSTEM, ROUTER_SYSTEM, SELECT_SYSTEM, SUMMARY_SYSTEM
 from app.rag.ingest import ingest
 from app.rag.retriever import HybridRetriever
 from app.rag.store import KnowledgeStore, make_client
@@ -50,6 +50,9 @@ class FakeLLM:
         self.summary_calls: list[str] = []                  # summary user contents
         self.resolve_calls: list[str] = []                  # follow-up rewrite inputs (chat/resolve.py)
         self.resolve_fn = None
+        self.select_calls: list[str] = []                   # project -> parts selection inputs
+        self.select_fn = None
+        self.select_error: Exception | None = None
         self.router_error: Exception | None = None
 
     async def chat(self, *, model, messages, max_tokens, json_mode=False):
@@ -61,6 +64,11 @@ class FakeLLM:
             msg = user.split("MESSAGE: ", 1)[1]
             data = self.router_fn(user) if self.router_fn else {"intent": "platform_faq", "query": msg}
             text = json.dumps(data)
+        elif sys_ == SELECT_SYSTEM:
+            if self.select_error:
+                raise self.select_error
+            self.select_calls.append(user)
+            text = json.dumps(self.select_fn(user) if self.select_fn else {"ids": []})
         elif sys_ == RESOLVE_SYSTEM:
             self.resolve_calls.append(user)
             text = json.dumps({"question": self.resolve_fn(user) if getattr(self, "resolve_fn", None) else user.split("LAST MESSAGE: ", 1)[1]})

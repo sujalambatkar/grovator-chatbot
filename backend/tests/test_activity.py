@@ -172,7 +172,7 @@ async def test_a_wrong_step_twice_falls_back_to_the_guides_own_step(retriever): 
     svc = build(retriever, llm, **ON)
     await turn(svc, "lets do parking distance alarm project", "act-8")
     d = await turn(svc, "done", "act-8")
-    assert d["answer"].startswith("Step 1 of 5:")
+    assert d["answer"].startswith("**Step 1 of 5: ") and "Say \"done\"" in d["answer"]
 
 
 def test_a_followup_never_becomes_the_question_to_ask_again():
@@ -182,3 +182,74 @@ def test_a_followup_never_becomes_the_question_to_ask_again():
     note_answer(st, "yes done i have all these whats the next step", "Step 1")
     assert st.question == "okay lets build parking helper"
     assert resolve("i didnt ask this", st).message.startswith("okay lets build parking helper")
+
+
+# ---- 3 Dec screenshot: a friendly lead-in before the guide, and "**Test:** text" gets its own line
+def test_a_label_with_the_colon_inside_the_bold_is_still_a_section():
+    out = structure("**Blocks**\n1. **Start**: begin.\n**Test:** Move an object toward the sensor.")
+    assert out.endswith("**Test**\nMove an object toward the sensor.")
+    assert structure("**Parts and wiring:**\n- Buzzer") == "**Parts and wiring**\n- Buzzer"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("q,names", [("okay lets build parking helper", "the Ultrasonic Sensor and the Buzzer"), ("i want to build a parking helper", "the Ultrasonic Sensor and the Buzzer")])
+async def test_a_build_guide_starts_with_a_friendly_lead_in(retriever, q, names):  # noqa: F811
+    llm = FakeLLM(GUIDE)
+    d = await turn(build(retriever, llm, **ON), q, "act-9")
+    first = d["answer"].split("\n")[0]
+    assert first.startswith("Great idea! You can build this with ") and names in first and first.endswith("step by step:"), first
+    assert "**Parts and wiring**" in d["answer"]
+    st = await build_state(retriever, q)
+    assert len(st.guide) >= 3   # the lead-in did not break the saved steps
+
+
+async def build_state(retriever, q):  # noqa: F811
+    llm = FakeLLM(GUIDE)
+    svc = build(retriever, llm, **ON)
+    await turn(svc, q, "act-10")
+    return await svc.sessions.get(STU.user_id, "act-10")
+
+
+# ---- 3 Dec screenshot: "explain with an example" after a fact answer got "Step 1 of 8" from a guide built earlier in the chat
+@pytest.mark.asyncio
+async def test_a_follow_up_about_a_fact_is_not_hijacked_by_an_old_guide(retriever):  # noqa: F811
+    llm = FakeLLM(GUIDE)
+    svc = build(retriever, llm, **ON)
+    await turn(svc, "lets do parking distance alarm project", "act-11")
+    llm.reply = "**Step 1 of 5: Start**\n- Do: drag it in."
+    await turn(svc, "what is the first step", "act-11")
+    llm.reply = "The ultrasonic sensor measures distance using sound."
+    await turn(svc, "how exactly does the ultrasonic sensor work", "act-11")
+    st = await state(svc, "act-11")
+    assert st.on_steps is False and st.guide          # the guide is kept, but we are not on its steps right now
+    llm.reply = "Imagine shouting at a wall and timing the echo."
+    d = await turn(svc, "explain with an example", "act-11")
+    p = sent(llm)
+    assert "STEP NOTE: the student" not in p and not d.get("progress"), p[-500:]
+    assert "measures distance using sound" in p        # it explains the PREVIOUS answer, from the chat
+
+
+@pytest.mark.asyncio
+async def test_done_next_still_resumes_the_guide_after_a_side_question(retriever):  # noqa: F811
+    llm = FakeLLM(GUIDE)
+    svc = build(retriever, llm, **ON)
+    await turn(svc, "lets do parking distance alarm project", "act-12")
+    llm.reply = "**Step 1 of 5: Start**\n- Do: drag it in."
+    await turn(svc, "what is the first step", "act-12")
+    llm.reply = "The ultrasonic sensor measures distance using sound."
+    await turn(svc, "how exactly does the ultrasonic sensor work", "act-12")
+    llm.reply = "**Step 2 of 5: Set pins**\n- Do: set the pins."
+    d = await turn(svc, "ok done, next", "act-12")
+    assert "STEP NOTE: the student is on step 2 of" in sent(llm) and d["progress"]["step"] == 2
+
+
+@pytest.mark.asyncio
+async def test_a_bare_ok_after_a_fact_is_not_a_step_but_after_a_step_it_is_still_a_chat_turn(retriever):  # noqa: F811
+    llm = FakeLLM(GUIDE)
+    svc = build(retriever, llm, **ON)
+    await turn(svc, "lets do parking distance alarm project", "act-13")
+    llm.reply = "The buzzer makes a sound when it gets power."
+    await turn(svc, "what is the buzzer", "act-13")
+    llm.reply = "Glad that helps."
+    d = await turn(svc, "ok thanks that helps", "act-13")
+    assert "STEP NOTE: the student" not in sent(llm) and not d.get("progress")

@@ -1,0 +1,84 @@
+{"q": "help", "expect": "clarify"}
+{"q": "help me", "expect": "clarify"}
+{"q": "i need help", "expect": "clarify"}
+{"q": "can you help me", "expect": "clarify"}
+{"q": "i have a problem", "expect": "clarify"}
+{"q": "i have a question", "expect": "clarify"}
+{"q": "got a question", "expect": "clarify"}
+{"q": "can i ask something", "expect": "clarify"}
+{"q": "idk", "expect": "clarify"}
+{"q": "i dont know", "expect": "clarify"}
+{"q": "dunno", "expect": "clarify"}
+{"q": "what", "expect": "clarify"}
+{"q": "how", "expect": "clarify"}
+{"q": "why", "expect": "clarify"}
+{"q": "when", "expect": "clarify"}
+{"q": "where", "expect": "clarify"}
+{"q": "which", "expect": "clarify"}
+{"q": "who", "expect": "clarify"}
+{"q": "tell me", "expect": "clarify"}
+{"q": "tell me something", "expect": "clarify"}
+{"q": "tell me more", "expect": "clarify"}
+{"q": "explain", "expect": "clarify"}
+{"q": "explain it", "expect": "clarify"}
+{"q": "explain this", "expect": "clarify"}
+{"q": "i dont understand", "expect": "clarify"}
+{"q": "i don't get it", "expect": "clarify"}
+{"q": "confused", "expect": "clarify"}
+{"q": "it doesnt work", "expect": "clarify"}
+{"q": "it's not working", "expect": "clarify"}
+{"q": "not working", "expect": "clarify"}
+{"q": "something is wrong", "expect": "clarify"}
+{"q": "fix it", "expect": "clarify"}
+{"q": "fix this", "expect": "clarify"}
+{"q": "make it work", "expect": "clarify"}
+{"q": "do it", "expect": "clarify"}
+{"q": "do it for me", "expect": "clarify"}
+{"q": "what should i do", "expect": "clarify"}
+{"q": "what now", "expect": "clarify"}
+{"q": "what next", "expect": "clarify"}
+{"q": "how do i do it", "expect": "clarify"}
+{"q": "how to do this", "expect": "clarify"}
+{"q": "show me", "expect": "clarify"}
+{"q": "show me how", "expect": "clarify"}
+{"q": "give me an example", "expect": "clarify"}
+{"q": "another one", "expect": "clarify"}
+{"q": "more", "expect": "clarify"}
+{"q": "continue", "expect": "clarify"}
+{"q": "same", "expect": "clarify"}
+{"q": "again", "expect": "clarify"}
+{"q": "which one is best", "expect": "clarify"}
+{"q": "which is better", "expect": "clarify"}
+{"q": "is it good", "expect": "clarify"}
+{"q": "is this right", "expect": "clarify"}
+{"q": "what is this", "expect": "clarify"}
+{"q": "what is that", "expect": "clarify"}
+{"q": "what does it do", "expect": "clarify"}
+{"q": "how does it work", "expect": "clarify"}
+{"q": "what is it", "expect": "clarify"}
+{"q": "why is it like that", "expect": "clarify"}
+{"q": "?", "expect": "clarify_always"}
+{"q": "??", "expect": "clarify_always"}
+{"q": "...", "expect": "clarify_always"}
+{"q": "idk", "expect": "clarify_always"}
+{"q": "i dont know", "expect": "clarify_always"}
+{"q": "dunno", "expect": "clarify_always"}
+{"q": "huh", "expect": "clarify_always"}
+{"q": "what", "expect": "clarify_always"}
+{"q": "hmm", "expect": "clarify_always"}
+{"q": "hmmm", "expect": "clarify_always"}
+{"q": "i dont understand", "expect": "clarify_always"}
+{"q": "i don't get it", "expect": "clarify_always"}
+{"q": "???", "expect": "clarify_always"}
+{"q": "what is i2c", "expect": "answer"}
+{"q": "how does the buzzer work", "expect": "answer"}
+{"q": "help me connect the buzzer", "expect": "answer"}
+{"q": "my buzzer stays silent, what is wrong", "expect": "answer"}
+{"q": "explain the ultrasonic sensor", "expect": "answer"}
+{"q": "show me the blocks for the flame sensor", "expect": "answer"}
+{"q": "which sensor measures distance", "expect": "answer"}
+{"q": "how do i build a parking helper", "expect": "answer"}
+{"q": "what is grokie", "expect": "answer"}
+{"q": "list all the sensors", "expect": "answer"}
+{"q": "what can the flame sensor do", "expect": "answer"}
+{"q": "why does the buzzer need a gpio pin", "expect": "answer"}

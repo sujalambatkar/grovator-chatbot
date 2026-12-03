@@ -280,7 +280,19 @@ def renumber(text: str) -> str:
 
 # ---- "Here are 3 ideas:" over a list of 2 (the answer was cut): the intro never promises more than the list shows ----------------
 _COUNT_WORD = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
-_INTRO = re.compile(r"^(\W*(?:here are|here're|these are|there are|i have)\s+(?:the\s+)?)(\d+|two|three|four|five|six|seven)(\s+(?:[\w-]+\s+){0,4}?(?:ideas|examples|projects|steps|parts|ways|options|applications)\b)", re.I)
+_INTRO = re.compile(r"^(\W*(?:(?:sure|great|okay|ok|of course|certainly|absolutely|yes)[!.,]?\s+)?(?:here are|here're|these are|there are|i have)\s+(?:the\s+)?)(\d+|two|three|four|five|six|seven)"
+                    r"(\s+(?:[\w-]+\s+){0,4}?(?:ideas|examples|projects|steps|parts|ways|options|applications|sensors)\b)", re.I)
+_ITEM_LINE = re.compile(r"(?m)^\s*(?:(?:\d{1,2}[.)]|[-*\u2022])\s+\S|(?:\*\*)?[A-Z][\w /&'()-]{2,48}(?:\*\*)?\s*[:\u2013\u2014]\s+\S)")   # numbered, bulleted, or "Title: text"
+
+
+def list_promise(text: str) -> tuple[int, int]:
+    """(N promised by an intro like "Here are 3 ideas:", items actually shown), or (0, 0) when the answer promises no count."""
+    first, _, rest = text.strip().partition("\n")
+    m = _INTRO.match(first)
+    if not m:
+        return 0, 0
+    n = int(m.group(2)) if m.group(2).isdigit() else _COUNT_WORD[m.group(2).lower()]
+    return n, len(_ITEM_LINE.findall(rest))
 
 
 def fix_count_intro(text: str) -> str:
@@ -289,14 +301,14 @@ def fix_count_intro(text: str) -> str:
     if not m:
         return text
     n = int(m.group(2)) if m.group(2).isdigit() else _COUNT_WORD[m.group(2).lower()]
-    items = len(re.findall(r"(?m)^\s*(?:\d{1,2}[.)]|[-*\u2022])\s+\S", rest))
+    items = len(_ITEM_LINE.findall(rest))
     if items < 1 or items >= n:
         return text
     return first[: m.start(2)] + str(items) + first[m.end(2):] + ("\n" + rest if rest else "")
 
 
 # ---- a consistent, scannable layout for guides and step lists (3 Dec: "Test Move your hand" ran into the line, "Name - text" vs "Name: text") ----
-_SECTION = re.compile(r"^\s*\*\*(Parts and wiring|Blocks|Test|Check|What to do)\*\*:?\s*(.*)$", re.I)
+_SECTION = re.compile(r"^\s*\*\*(Parts and wiring|Blocks|Test|Check|What to do):?\*\*:?\s*(.*)$", re.I)   # the colon may sit inside the bold: **Test:**
 _STEP_LINE = re.compile(r"^(\s*\d{1,2}[.)]\s+)\*\*([^*\n]+?)\*\*\s*[\u2013\u2014-]\s+(.*)$")
 
 
@@ -314,3 +326,38 @@ def structure(text: str) -> str:
             continue
         out.append(_STEP_LINE.sub(r"\1**\2**: \3", ln))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
+# ---- "I don't have more detail on the exact block names for that sensor yet." after a real answer to a question that named no part (3 Dec) ----
+_NEEDLESS = re.compile(r"^\W*i (?:don'?t|do not) have (?:any |more |enough |that |the )?(?:detail|details|information|info)\b[^\n]*?(?:block names?|that sensor|this sensor|for it|exact|yet)[^\n]*$", re.I)
+
+
+def drop_needless_disclaimer(text: str, named: bool) -> str:
+    """The answer without a closing "I don't have more detail ..." sentence, when the student named no sensor / block and the answer says plenty before it.
+    When the answer IS that sentence, or a part was named (an honest gap helps), nothing changes."""
+    if named:
+        return text
+    paras = text.rstrip().split("\n\n")
+    if len(paras) > 1 and _NEEDLESS.match(paras[-1].strip()) and len(re.findall(r"[A-Za-z]+", "\n\n".join(paras[:-1]))) >= 20:
+        return "\n\n".join(paras[:-1]).rstrip()
+    sents = re.split(r"(?<=[.!?])\s+", text.strip())
+    if len(sents) > 2 and _NEEDLESS.match(sents[-1]) and len(re.findall(r"[A-Za-z]+", " ".join(sents[:-1]))) >= 20:
+        return text.strip()[: text.strip().rfind(sents[-1])].rstrip()
+    return text
+
+
+# ---- "Also, I should correct my last reply: the block list I gave you was incomplete ..." (3 Dec: the model saw its own long list shortened and "corrected" it) ----
+_SELF_CORRECT = re.compile(r"\b(?:i should correct|let me correct|to correct my (?:last|previous|earlier)|correcting my (?:last|previous|earlier)|my (?:last|previous|earlier) (?:reply|answer|list) (?:was|is) (?:incomplete|wrong|incorrect))\b", re.I)
+
+
+def drop_self_correction(text: str) -> str:
+    """The answer without a sentence / paragraph where the model "corrects" its previous reply nobody questioned, when real content remains."""
+    paras = text.rstrip().split("\n\n")
+    kept = [x for x in paras if not _SELF_CORRECT.search(x)]
+    if kept and len(kept) < len(paras):
+        return "\n\n".join(kept).rstrip()
+    sents = re.split(r"(?<=[.!?])\s+", text.strip())
+    kept_s = [x for x in sents if not _SELF_CORRECT.search(x)]
+    if kept_s and len(kept_s) < len(sents) and len(re.findall(r"[A-Za-z]+", " ".join(kept_s))) >= 6:
+        return " ".join(kept_s)
+    return text
