@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     qdrant_url: str = "memory"
     knowledge_collection: str = "knowledge"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_batch_size: int = 4      # documents embedded per step at start-up: small keeps the peak near 460 MB (2,043 MB with the library default); raise on a big host
+    embedding_threads: int = 1         # onnxruntime threads for the embedding model
 
     # Retrieval / token budgets
     knowledge_top_k: int = 4

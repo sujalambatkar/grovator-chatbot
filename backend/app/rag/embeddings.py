@@ -9,11 +9,12 @@ from app.config import get_settings
 
 @lru_cache
 def _model() -> TextEmbedding:
-    return TextEmbedding(get_settings().embedding_model)
+    st = get_settings()
+    return TextEmbedding(st.embedding_model, threads=st.embedding_threads)
 
 
 def embed_docs_sync(texts: list[str]) -> list[list[float]]:
-    return [np.asarray(v).tolist() for v in _model().passage_embed(texts)]
+    return [np.asarray(v).tolist() for v in _model().passage_embed(texts, batch_size=get_settings().embedding_batch_size)]
 
 
 def embed_query_sync(text: str) -> list[float]:

@@ -78,6 +78,14 @@ def test_without_a_configured_login_nobody_can_log_in():
 
 
 def test_the_password_is_never_in_a_tracked_file():
+    """The real password comes from the local .env (never written in this file); no tracked file may contain it. Skipped when there is no local login."""
+    import re
     import subprocess
-    out = subprocess.run(["git", "grep", "-l", "grok1234"], capture_output=True, text=True, cwd=__file__.rsplit("/tests/", 1)[0]).stdout
-    assert out.strip() == "", out
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    env = root / ".env"
+    m = re.search(r"^LOGIN_PASSWORD=(.+)$", env.read_text(), re.M) if env.exists() else None
+    if not m or len(m.group(1).strip()) < 6:
+        pytest.skip("no local LOGIN_PASSWORD to look for")
+    out = subprocess.run(["git", "grep", "-l", "-F", m.group(1).strip()], capture_output=True, text=True, cwd=root).stdout
+    assert out.strip() == "", f"the login password is in a tracked file: {out}"
