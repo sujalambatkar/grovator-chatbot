@@ -95,13 +95,14 @@ _SHIFT_PLAIN = "Don't assume a 5V signal is safe for the ESP32's pins: use level
 _TROUBLE = re.compile(r"\bnot working\b|\bnot (?:detect|reading|respond|turn|light|show)\w*|\bdoes(?:n't| not)\b|\bwon'?t\b|\bwrong\b|\bproblem|\berror\b|\bbroken\b|\bfix\b|\bissue\b|\bwhat if\b|\bfaulty\b", re.I)
 # "how does it work" is not "what is it": the card would repeat the definition (1 Dec screenshot); the model explains the working
 # "which sensors out of these are used in measuring distance", "which one detects gas": a capability, answered from the sensors' own descriptions
-_CAPABILITY = re.compile(r"\b(?:which|what)\s+(?:(?:one|ones|sensors?|modules?|parts?|components?|devices?|of (?:these|them|those)|out of (?:these|them|those))\b[^?.!]{0,30}?\s+)?"
+_CAPABILITY = re.compile(r"\b(?:which|what)\s+(?:(?:one|ones|sensors?|modules?|parts?|components?|devices?|outputs?|actuators?|of (?:these|them|those)|out of (?:these|them|those))\b[^?.!]{0,30}?\s+)?"
                          r"(?:(?:can|could|will|would|do|does|is|are)\s+(?:be\s+)?)?(?:(?:used|use[sd]?)\s+(?:for|in|to)\s+|(?:good|best) for\s+)?"
-                         r"(?P<verb>measur\w*|detect\w*|sens(?:e|es|ing)\b|track\w*|monitor\w*|read\w*|check\w*)\s*(?P<what>[^?.!]{2,60})", re.I)
+                         r"(?P<verb>measur\w*|detect\w*|sens(?:e|es|ing)\b|track\w*|monitor\w*|read\w*|check\w*|mak(?:e|es|ing)|produc\w*|play\w*|emit\w*)\s*(?P<what>[^?.!]{2,60})", re.I)
+_OUTPUT_VERB = re.compile(r"^(?:mak(?:e|es|ing)|produc\w*|play\w*|emit\w*)$", re.I)   # "which one MAKES a sound": an output, not the sound sensor
 _CAP_STOP = frozenset("the a an of out these them those this that in on for to and or my our your things thing something object objects it level levels value values amount how much many is are can be "
                       "used use kit sensor sensors module modules part parts".split())
 _CAP_SYN = {"fire": "flame", "heat": "temperature", "hot": "temperature", "cold": "temperature", "far": "distance", "wetness": "moisture",
-            "noise": "sound", "movement": "motion", "moving": "motion", "people": "motion", "smoke": "gas", "rain": "rain", "weight": "weight"}
+            "noise": "sound", "beep": "sound", "beeping": "sound", "buzz": "sound", "buzzing": "sound", "movement": "motion", "moving": "motion", "people": "motion", "smoke": "gas", "rain": "rain", "weight": "weight"}
 # a project named by what it is for ("earthquake detector", "parking sensor"): the word its sensor's description uses
 _PROJECT_SYN: dict[str, tuple[str, ...]] = {
     **{k: (v,) for k, v in _CAP_SYN.items()},
@@ -148,12 +149,15 @@ def uncovered_words(message: str, allowed: set[str], strong: list) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9']+", t.replace("’", "'")) if w not in _FILLER and w not in allowed and not w.isdigit() and not re.fullmatch(r"v\d+", w)]
 
 _EXAMPLE = re.compile(r"\bexample (?:code|program)|\bsample (?:code|program)|\bpython file\b", re.I)
-_LIST_Q = re.compile(r"\b(?:which|what|list|show|give me|all|how many|name)\b[^?.!]{0,30}\b(?:sensors|modules|devices|actuators|components|peripherals)\b|\bsensors? list\b", re.I)
+# "how many sensor is currently available?", "number of sensors", "total modules": a COUNT question (3 Dec)
+_COUNT_Q = re.compile(r"\bhow many\b[^?.!]{0,30}\b(?:sensors?|modules?|devices?|actuators?|components|peripherals)\b|\b(?:number|total|count) of\b[^?.!]{0,15}\b(?:sensors?|modules?|devices?|actuators?)\b|\btotal (?:number of )?(?:sensors?|modules?|devices?)\b", re.I)
+_LIST_Q = re.compile(r"\b(?:list|show|give me|name)\b[^?.!]{0,12}\b(?:all|every)\b[^?.!]{0,15}\b(?:sensor|module|device|actuator)\b|\b(?:which|what|list|show|give me|all|how many|name)\b[^?.!]{0,30}\b(?:sensors|modules|devices|actuators|components|peripherals)\b|\bsensors? list\b", re.I)
 # "which sensors for a smart home / irrigation system": the student wants parts that FIT a purpose, not the kit's catalog (2 Dec: got all 59 listed)
 _PURPOSE = re.compile(r"\b(?:for|in|to (?:build|make|create|solve|monitor|automate|detect|measure|control|track|protect)|required for|needed for|suit\w*|fit\w*)\s+(?:a |an |my |our |the |this )?(?!(?:kit|gateway|esp32|grovator|me|you|us|them|it)\b)[a-z][\w -]{2,40}", re.I)
 _CATALOG_AXIS = re.compile(r"\b(?:i2c|uart|usb|analog|analogue|digital|relay|input|output|interface|documented|available|kit|gateway|esp32|grovator|supported|compatible|connect(?:ed)?)\b", re.I)
 # "list all the blocks", "no all the blocks", "show me every block", "the full list of blocks"
 _ALL_BLOCKS = re.compile(r"\ball (?:of )?(?:the )?blocks?\b|\bevery block\b|\b(?:full|complete|entire|whole) (?:list|set|palette) of (?:the )?blocks?\b|\bwhole block (?:list|palette|sheet)\b|\bblocks? list\b", re.I)
+_POWER_YN = re.compile(r"\b(?:power|powered|run|supply|supplied|feed|connect|use|work)\w*\b[^?.!]{0,40}?\b(\d+(?:\.\d+)?)\s?v\b", re.I)
 _PINRULE_Q = re.compile(r"\b(?:which|what|list|show|tell me)\b[^?.!]{0,30}\b(?:pins?|gpio|ports?|connectors?|terminals?)\b[^?.!]{0,40}\b(?:digital|analog|i2c|uart|relay|rx|tx|sda|scl|motor|keypad)\b"
                         r"|\b(?:digital|analog|i2c|uart|relay)\b[^?.!]{0,15}\b(?:pins?|gpio)\b|\bwiring rules\b|\bpin (?:rules|connection rules)\b", re.I)
 _MEASURE = re.compile(r"\bhow\b[^?.!]{0,40}\b(?:find|finds|detect|detects|count|counts|measure|measures|calculate|calculates|calculated|work out|works out|get|gets)\b[^?.!]{0,30}\b(?:heart ?beats?|beats?|bpm|heart rate|spo2|oxygen)\b|\bhow (?:does|do) the (?:block )?code (?:measure|work|read|find)\b", re.I)
@@ -506,7 +510,13 @@ class AppKB:
                 n = sum(len(self._group(self._sheet_cat(x), x)) for x in subs)
                 titles = ", ".join(b.title for x in subs for b in self._group(self._sheet_cat(x), x))
                 return f"**Yes.** The {' and '.join(subs)} has {n} block{'s' if n != 1 else ''} in the block editor: {titles}."
-        sensors = [self.k.sensors[x] for x in self.detect(msg).sensors if x in self.k.sensors]
+        sensors = [self.k.sensors[x] for x in dict.fromkeys([*self.detect(msg).sensors, *e.sensors]) if x in self.k.sensors]
+        # b2) "Can I power it with 3.3V?": decided by the sensor's VCC rows in the kit data
+        vm = _POWER_YN.search(msg)
+        if vm and sensors:
+            verdict = self._voltage_verdict(sensors[0], vm.group(1))
+            if verdict:
+                return verdict
         # c) "Does the pulse oximeter use I2C?"
         m = _IFACE_Q.search(msg)
         if m and sensors and re.match(r"^\W*(?:do|does|is|are)\b", msg, re.I):
@@ -744,8 +754,9 @@ class AppKB:
         keys = [_CAP_SYN.get(w, w) for w in words]
         stems = [k[:6] if len(k) > 6 else k for k in keys]
         found = []
+        outputs_only = bool(_OUTPUT_VERB.match(m.group("verb")))
         for sid, sn in self.k.sensors.items():
-            if not sn.kit_connections:
+            if not sn.kit_connections or (outputs_only and sn.category != "Output"):
                 continue
             text = f"{sn.name} {sn.working or ''} {sn.description or ''}".lower()
             if all(re.search(r"\b" + re.escape(st), text) for st in stems):
@@ -986,7 +997,7 @@ class AppKB:
                     return None   # "can I use X for Y?", "do I have to...": the model, never a "Yes" because X is documented
                 sid = (self.detect(message).sensors or [None])[0]
                 return AppAnswer("yes_no", lead, [f"{self.k.sensors[sid].name} > Sensor details"] if sid else ["Block sheet"])
-            if not _PLAIN_LEAD.search(message) and not _ALL_BLOCKS.search(message) and not (self._sheet and _LOOKUP.search(message) and self.find_blocks(message, e)):
+            if not _PLAIN_LEAD.search(message) and not _ALL_BLOCKS.search(message) and not _COUNT_Q.search(message) and not re.search(r"\b(?:vcc|gnd|data|signal|trig|echo|sda|scl|tx|rx)\s+(?:pin|wire)\b", message, re.I) and not (self._sheet and _LOOKUP.search(message) and self.find_blocks(message, e)):
                 return None   # a statement, not a how / what / which / show question (a block name plus "locate / find / where" is a lookup)
         r = self._answer_inner(message, e, recent, hw_named, page_only)
         if self.apps and (r is None or r.kind != "not_documented") and _YN_START.search(message) and not (r is not None and r.kind in ("safety_stop", "yes_no")):
@@ -1137,6 +1148,9 @@ class AppKB:
         if sensors:
             sid = sensors[0]
             s = self.k.sensors[sid]
+            pr = self.pin_role(msg, s)
+            if pr:
+                return pr
             esp_only = e.kits == ["esp32_kit"]
             if sid in self._lesson_sensors() and (not e.kits or esp_only):
                 return None  # the lesson's own wiring (verified diagram) is answered by the application
@@ -1156,6 +1170,8 @@ class AppKB:
             return None
         if _PINRULE_Q.search(msg):
             return self._pin_rules(msg, e.kits)
+        if _COUNT_Q.search(msg) and not (e.sensors or e.blocks or e.applications) and not _BUILD.search(msg):
+            return self._sensor_count(msg)
         if _LIST_Q.search(msg) and not (e.sensors or e.blocks or e.applications) and not _BUILD.search(msg) and not self.purpose_list_q(msg):   # a kit named alone ("what sensors are in the kit") is still the catalog
             return self._sensor_list(msg)
         return None
@@ -1163,6 +1179,67 @@ class AppKB:
     def purpose_list_q(self, msg: str) -> bool:
         """"which sensors can I use for a smart parking system": parts for a purpose (model picks from the parts list), not the catalog of the kit."""
         return bool(_LIST_Q.search(msg) and _PURPOSE.search(msg) and not _CATALOG_AXIS.search(msg))
+
+    def _voltage_verdict(self, s, asked: str) -> str | None:
+        """"Can I power it with 3.3V?": Yes / No from the sensor's VCC rows (per kit); None when the data does not say."""
+        want = float(asked)
+        yes, no, unclear = [], [], []
+        for kc in s.kit_connections:
+            pin = next((p for p in kc.pins if re.fullmatch(r"(?i)vcc|vin|v\+|vdd|power", p.pin.strip())), None)
+            if not pin:
+                continue
+            kit = self._kit_short(kc.kit)
+            volts = {float(v) for v in re.findall(r"(\d+(?:\.\d+)?)\s?V\b", pin.connects_to, re.I)} | ({3.3} if re.search(r"3v3", pin.connects_to, re.I) else set())
+            if not volts or re.search(r"verify|not documented", pin.connects_to, re.I):
+                unclear.append(f"On the {kit} the module's voltage is not documented: check the label on the module first.")
+            elif want in volts:
+                yes.append(f"On the {kit} the VCC pin connects to **{pin.connects_to}**.")
+            else:
+                no.append(f"On the {kit} the VCC pin connects to **{pin.connects_to}**, not {asked}V.")
+        name = s.name.split(" (")[0]
+        if yes:
+            return f"**Yes.** The {name} can be powered with {asked}V. " + " ".join([*yes, *no, *unclear])
+        if no and not unclear:
+            return "**No.** " + " ".join(no) + " Ask your teacher before using another voltage."
+        return None
+
+    # ---- "what does the DATA pin do", "where does the VCC wire go": a short answer about ONE pin ------------------------------
+    _PIN_GROUPS = {
+        "power": ({"vcc", "vin", "5v", "3v3", "v+", "vdd"}, "the **power** pin: the sensor takes the energy it needs to run from here"),
+        "ground": ({"gnd", "ground"}, "the **ground** pin (0V): the return path for the current, always connected to the controller's GND"),
+        "signal": ({"data", "signal", "do", "d0", "out", "dt"}, "the **signal** pin: it sends the sensor's reading (HIGH or LOW) to the controller"),
+        "analog": ({"ao", "a0"}, "the **analog output**: it sends a changing value (a number), not only HIGH or LOW"),
+        "trig": ({"trig", "trigger"}, "the **trigger** pin: the controller sends a short pulse here to start one distance measurement"),
+        "echo": ({"echo"}, "the **echo** pin: the sensor sends back a pulse here; how long it lasts tells the distance"),
+        "sda": ({"sda"}, "the I2C **data** line: sensor and controller exchange data on it"),
+        "scl": ({"scl"}, "the I2C **clock** line: it keeps sensor and controller in step"),
+        "tx": ({"tx"}, "the UART **transmit** pin: it sends data out (it goes to the other side's RX)"),
+        "rx": ({"rx"}, "the UART **receive** pin: it takes data in (it comes from the other side's TX)"),
+        "sck": ({"sck"}, "the **clock** pin of the weight sensor's data link"),
+    }
+
+    def pin_role(self, msg: str, s) -> AppAnswer | None:
+        """One pin of the sensor in focus: what it is for and where it goes in each kit (0 tokens)."""
+        word = re.search(r"\b(vcc|vin|gnd|ground|data|signal|trig|trigger|echo|sda|scl|tx|rx|dt|sck|d0|ao|a0)\b", msg, re.I)
+        asks = re.search(r"\bwhat (?:does|do|is|are)\b|\bwhere (?:does|do|should|will|to)\b|\b(?:and|what about|how about)\s+(?:the\s+)?\w+\s+(?:pin|wire)\b", msg, re.I)
+        if not word or not asks or re.search(r"\bwhich pin\b|\bhow (?:do|to|can)\b|\bsteps?\b|\bwhy\b", msg, re.I):
+            return None
+        w = word.group(1).lower()
+        group = next(((k, v) for k, v in self._PIN_GROUPS.items() if w in v[0]), None)
+        if not group:
+            return None
+        aliases, role = group[1]
+        lines = []
+        for kc in s.kit_connections:
+            pin = next((p for p in kc.pins if p.pin.strip().lower() in aliases), None)
+            if pin:
+                lines.append(f"- **{self._kit_short(kc.kit)}**: {pin.pin} \u2192 {self._plain_target(pin.connects_to)}")
+        name = s.name.split(" (")[0]
+        text = f"**{word.group(1).upper()}** is {role}."
+        if lines:
+            text += f"\n\nOn the {name}:\n" + "\n".join(lines)
+        text += f"\n\nSay \"how do I connect the {name.lower()}\" for the full connection steps."
+        return AppAnswer("pin_role", text, [f"{s.name} > Sensor details"])
 
     def _digital_hint(self, s, kit_id: str) -> str:
         rule = next((r for r in self.k.kits[kit_id].pin_rules if r.name == {"digital": "digital", "analog": "analog"}.get(s.interface, "")), None)
@@ -1325,6 +1402,33 @@ class AppKB:
         if not lines:
             return AppAnswer("not_documented", NOT_DOCUMENTED, src or ["kits"])
         return AppAnswer("pin_rules", "\n\n".join(lines) + ("\n\nTell me which kit you use if you want only one." if len(kits) > 1 and not kit_ids else ""), src)
+
+    def _sensor_count(self, msg: str) -> AppAnswer:
+        """How many sensors / modules the kit documents, and how they split (0 tokens). A word like "I2C" or "actuators" narrows the count."""
+        iface_words = {"i2c": "I2C", "uart": "UART", "analog": "analog", "digital": "digital", "usb": "USB", "relay": "relay"}
+        want_if = [v for w, v in iface_words.items() if re.search(rf"\b{w}\b", msg, re.I)]
+        outs_only = bool(re.search(r"\bactuators?\b|\boutputs?\b", msg, re.I))
+        items = [x for x in self.k.sensors.values() if x.kit_connections or x.working]
+        if want_if:
+            items = [x for x in items if x.interface in want_if]
+        if outs_only:
+            items = [x for x in items if x.category == "Output" or not x.category]
+        what = ("I2C " if want_if == ["I2C"] else "") + ("actuators and output modules" if outs_only else "sensors and modules")
+        if want_if and want_if != ["I2C"]:
+            what = f"{' / '.join(want_if)} {what}"
+        lines = []
+        for cat in ("Input", "Output"):
+            sub = [x for x in items if x.category == cat]
+            if sub:
+                by = {}
+                for x in sub:
+                    by[x.interface] = by.get(x.interface, 0) + 1
+                lines.append(f"- **{cat}**: {len(sub)} ({', '.join(f'{k} {v}' for k, v in sorted(by.items()))})")
+        other = [x for x in items if x.category not in ("Input", "Output")]
+        if other:
+            lines.append(f"- **Other**: {len(other)}")
+        return AppAnswer("sensor_count", f"There are **{len(items)}** {what} documented for the kit:\n\n" + "\n".join(lines)
+                         + "\n\nSay \"list all the sensors\" and I'll name each one.", ["Sensor list"])
 
     def _sensor_list(self, msg: str) -> AppAnswer:
         iface_words = {"i2c": "I2C", "uart": "UART", "analog": "analog", "digital": "digital", "usb": "USB", "relay": "relay"}

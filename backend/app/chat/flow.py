@@ -197,3 +197,32 @@ def all_steps_reply(state: SessionState, remaining: bool) -> str:
         lines.append(f"{i}. {item}" if start == 1 else f"- **Step {i}**: {item}")
     head = "Here are all the steps, in one go:" if start == 1 else f"Here are the remaining steps, from step {start}:"
     return head + "\n\n" + "\n".join(lines) + (f"\n\n**Test**\n{test}" if test else "")
+
+
+# ---- common misspellings of question words and kit words, fixed before routing (3 Dec: "wehre can i use it" got a refusal) ----
+_TYPOS = {
+    "wehre": "where", "wher": "where", "whre": "where", "waht": "what", "wat": "what", "whta": "what", "hwo": "how", "hw": "how", "wich": "which", "whihc": "which", "whcih": "which",
+    "teh": "the", "hte": "the", "adn": "and", "nad": "and", "taht": "that", "abuot": "about", "aobut": "about", "whta's": "what's",
+    "gorvator": "grovator", "grovater": "grovator", "grvator": "grovator", "grovtor": "grovator", "grovatar": "grovator",
+    "sensro": "sensor", "sesnor": "sensor", "senser": "sensor", "senosr": "sensor", "sensors": "sensors", "sensrs": "sensors", "sesnors": "sensors", "sensers": "sensors",
+    "ultrasoinc": "ultrasonic", "ultrsonic": "ultrasonic", "ultasonic": "ultrasonic", "ultrasonc": "ultrasonic", "ultrasnoic": "ultrasonic",
+    "buzer": "buzzer", "bluzzer": "buzzer", "buzzr": "buzzer", "buzzor": "buzzer",
+    "blcok": "block", "blcoks": "blocks", "bloks": "blocks", "blok": "block", "bolcks": "blocks", "bloack": "block",
+    "exmaple": "example", "exampel": "example", "exmaples": "examples", "exampels": "examples", "explian": "explain", "explan": "explain", "explaine": "explain",
+    "conect": "connect", "connet": "connect", "connnect": "connect", "conection": "connection", "conections": "connections", "connetion": "connection",
+    "wirre": "wire", "wiering": "wiring", "wirring": "wiring", "wirng": "wiring",
+    "diffrence": "difference", "differnce": "difference", "diffrent": "different", "differnt": "different",
+    "temprature": "temperature", "temperture": "temperature", "tempurature": "temperature", "humidty": "humidity",
+    "distence": "distance", "disatnce": "distance", "mnay": "many", "mny": "many", "usefull": "useful", "projet": "project", "porject": "project", "proejct": "project",
+}
+_TYPO_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(_TYPOS, key=len, reverse=True) if _TYPOS[k] != k) + r")\b", re.I)
+_DOSE = re.compile(r"\b(how|what|why|where|when) dose\b", re.I)
+
+
+def normalize_typos(text: str) -> str:
+    """Whole-word fixes for frequent misspellings; correct text is returned unchanged."""
+    def fix(m: re.Match) -> str:
+        w = m.group(0)
+        r = _TYPOS[w.lower()]
+        return r[:1].upper() + r[1:] if w[:1].isupper() else r
+    return _DOSE.sub(lambda m: f"{m.group(1)} does", _TYPO_RE.sub(fix, text))

@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     rate_limit_user_per_min: int = 20
     rate_limit_ip_per_min: int = 60
     trust_proxy: bool = False          # honour X-Forwarded-For only when behind your own proxy
-    daily_token_budget_user: int = 50_000
+    daily_token_budget_user: int = 50_000   # 0 = no limit (the owner's local .env uses 0 while testing alone)
     daily_token_budget_org: int = 1_000_000
     grounding_min_support: float = 0.35  # lexical; real good answers >= 0.44, plausible hallucinations <= 0.20
 

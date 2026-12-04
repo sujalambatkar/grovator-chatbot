@@ -41,7 +41,7 @@ class TokenBudget:
 
     async def exceeded(self, p: Principal) -> bool:
         u, o = await self.usage(p)
-        return u >= self.user_limit or o >= self.org_limit
+        return (self.user_limit > 0 and u >= self.user_limit) or (self.org_limit > 0 and o >= self.org_limit)   # 0 = no limit
 
     async def record(self, p: Principal, tokens: int) -> None:
         if tokens <= 0:

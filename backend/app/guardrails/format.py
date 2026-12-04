@@ -86,16 +86,27 @@ _YN_QUESTION = re.compile(r"^\W*(?:please |so |and |but |ok |okay )*(?:do|does|d
 _STRAY = re.compile(r"^\W*(?:yes|no)[.,:!]\s+", re.I)
 
 
+_POLITE_REQUEST = re.compile(r"^\W*(?:please |so |and |but |ok |okay )*(?:can|could|would|will) you (?:please )?(?:give|show|tell|explain|list|make|write|help|repeat|send|name|describe|suggest|recommend)\b", re.I)
+
+
 def is_yes_no(question: str) -> bool:
     """"Is it safe?" is yes/no; "is it digital or analog?" is a choice (30 Nov: it got "Yes. It's digital")."""
+    if _POLITE_REQUEST.search(question):   # "can you give me some examples" asks for something; it is not a yes/no question
+        return False
     return bool(_YN_QUESTION.search(question)) and not re.search(r"\bor\b(?!\s+not\b)", question, re.I)
 
 
+_NO_INFO_AFTER = re.compile(r"^\W*(?:i (?:don'?t|do not) have|i can'?t (?:confirm|say|tell)|it'?s not documented|not documented)", re.I)
+
+
 def drop_stray_verdict(question: str, text: str) -> str:
-    """A "what is pressure?" answer must not start with "Yes.": the verdict is only for real yes/no questions."""
-    if is_yes_no(question) or not _STRAY.match(text):
+    """A "what is pressure?" answer must not start with "Yes.": the verdict is only for real yes/no questions. And a "No." / "Yes." that is
+    followed by "I don't have that detail" decides nothing (3 Dec: "No. I don't have that information yet"): the verdict goes."""
+    if not _STRAY.match(text):
         return text
     rest = _STRAY.sub("", text, count=1)
+    if is_yes_no(question) and not _NO_INFO_AFTER.match(rest):
+        return text
     return rest[:1].upper() + rest[1:]
 
 

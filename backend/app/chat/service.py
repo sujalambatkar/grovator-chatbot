@@ -20,7 +20,7 @@ from app.chat.appkb import _ALL_BLOCKS, GENERAL_CUE, AppAnswer, AppKB, Entities,
 from app.chat.splitter import split_questions, strip_greeting
 from app.guardrails.format import list_promise, drop_needless_disclaimer, drop_self_correction, fix_count_intro, structure, teacher_pointer, unnumber_single, is_yes_no, renumber, strip_meta, arithmetic_errors, drop_empty_tail, drop_stray_verdict, mentions_wiring, plain_math, strip_wiring, trim_cut_off
 from app.chat import chitchat
-from app.chat.flow import LOOP_REPLY, about_steps, all_steps_reply, asks_to_start, deflects_from_guide, is_repeat_of, refers_to_answer, step_note, step_reply, update_activity
+from app.chat.flow import normalize_typos, LOOP_REPLY, about_steps, all_steps_reply, asks_to_start, deflects_from_guide, is_repeat_of, refers_to_answer, step_note, step_reply, update_activity
 from app.chat.resolve import MORE_ABOUT_ALL, build_input, needs_model, note_answer, parse_question, resolve
 from app.guardrails.safety import safety_warnings, strip_unsafe_instructions
 from app.chat.canned import CannedAnswers
@@ -37,7 +37,7 @@ from app.guardrails.input import check_input
 from app.guardrails.output import OutputVerdict, check_output, cited_sources, unsupported_parts, unsupported_pins, unsupported_voltages
 from app.llm.llm_client import LLMClient, LLMError
 from app.llm.prompts import (
-    ABOUT_REPLY, ACK_REPLY, UNDERSTOOD_REPLY, VAGUE_REPLY, YOURE_WELCOME_REPLY, CONVERSE_SYSTEM, OUTLINE_SYSTEM, PARTS_SYSTEM, RESOLVE_SYSTEM, SELECT_SYSTEM,
+    ABOUT_REPLY, ACK_REPLY, COMPARE_SYSTEM, UNDERSTOOD_REPLY, VAGUE_REPLY, YOURE_WELCOME_REPLY, CONVERSE_SYSTEM, OUTLINE_SYSTEM, PARTS_SYSTEM, RESOLVE_SYSTEM, SELECT_SYSTEM,
     ANSWER_SYSTEM, BUDGET_REPLY, BUILD_SYSTEM, EXPLAIN_SYSTEM, IDEAS_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, PLATFORM_NOTE, YES_NO_HINT, NO_INFO_REPLY, OFF_TOPIC_REPLY, REDIRECT_REPLY, SMALLTALK_FALLBACK, SUMMARY_SYSTEM, UNSAFE_REPLY,
     UNVERIFIED_PIN_REPLY,
 )
@@ -152,6 +152,12 @@ _ALARM = re.compile(r"\b(?:alarm|alert|beep\w*|buzz\w*|warn\w*|siren|notify|noti
 _ALL_STEPS = re.compile(r"\ball (?:of )?(?:the |these |those |my )?(?:remaining |rest of the |other )?(?:steps|instructions)\b|\ball steps\b|\b(?:in|at) (?:one|a single) (?:go|shot|message|reply|answer|time)\b|\bat once\b"
                         r"|\b(?:full|complete|entire|whole) (?:steps|guide|instructions|process|procedure|list of steps)\b|\b(?:not|instead of|without|don'?t want|dont want|no need for|no more) step[- ]by[- ]step\b"
                         r"|\bnot one by one\b|\bthe rest of the steps\b|\bremaining steps\b|\beverything at once\b|\bgive everything\b", re.I)
+# "which is better / best for a weather station", "which should i use": a recommendation (3 Dec)
+_COMPARE = re.compile(r"\bwhich (?:(?:one|sensor|part|module|is|are|of (?:them|these|those)|would be)\s+)*(?:the )?(?:better|best|good|suitable|right|ideal|recommended)\b|\b(?:better|best) (?:one |sensor |part )?(?:for|to)\b"
+                      r"|\bwhich (?:one )?should (?:i|we) (?:use|choose|pick|take|buy)\b|\bwhat(?:'s| is) (?:the )?best (?:sensor|part|module|one)\b", re.I)
+# "what can i learn on it", "is it for beginners" right after a platform answer: still about Grovator, not the last sensor
+_PLATFORM_FU = re.compile(r"\bwhat (?:can|could|will) (?:i|we) (?:learn|do|study|build|make)\b|\bis it (?:for|good for|suitable for|meant for) (?:beginners?|kids|students|school|everyone|anyone)\b|\bwho (?:is|are) (?:it|they|this) for\b|\bwhat do (?:i|we) get\b", re.I)
+_PIN_Q = re.compile(r"\b(?:vcc|gnd|data|signal|trig|echo|sda|scl|tx|rx)\s+(?:pin|wire)\b|\bwhere (?:does|do|should)\b[^?.!]{0,12}\b(?:vcc|gnd|data|signal|trig|echo|sda|scl|tx|rx)\b", re.I)
 _PURPOSE_STOP = set("""all entire whole full complete once remaining rest instructions process guide one go message reply answer single shot time everything other theseokay ok lets let build make create design do start help want need wanna can the a an my our this that these those it for with using use some please just application app project system
   steps step how to and me i we you of on in at is are be give show tell yes now then first one more also know those these them thing things stuff something anything what whats where when why
   by from into out up down well sure thanks thank very really""".split())
@@ -184,7 +190,7 @@ def is_deflection(question: str, answer: str) -> bool:
     return len(re.findall(r"[A-Za-z]+", rest)) < 30
 
 
-_FOLLOW_SENSOR_Q = re.compile(r"\b(?:it|its|this(?!\s+(?:platform|course|website|site|app|application|editor|page|lesson|workspace|window|class))|these|that one|the (?:sensor|module|device)|vcc|gnd|trig|echo|signal|d0|sda|scl|rx|tx)\b", re.I)
+_FOLLOW_SENSOR_Q = re.compile(r"\b(?:it|its|this(?!\s+(?:platform|course|website|site|app|application|editor|page|lesson|workspace|window|class))|these|that one|the (?:sensor|module|device)|vcc|gnd|trig|echo|signal|d0|sda|scl|rx|tx|data(?= (?:pin|wire)))\b", re.I)
 _PAGE_SENSOR_Q = re.compile(r"\b(?:this|these|it|its|vcc|gnd|trig|echo|signal|d0|sda|scl|pins?|wires?|wiring|connect\w*|work|works|working)\b", re.I)
 _REFUSAL = re.compile(r"^\W*(?:i'?m sorry|i[’']?m sorry|sorry|i can(?:no|[’']?)t|i cannot)", re.I)
 _SINGULAR_REF = re.compile(r"\b(?:it|its|this (?:sensor|module|one|device)|that (?:sensor|module|one|device)|the (?:sensor|module|device))\b", re.I)
@@ -354,7 +360,7 @@ class ChatService:
             yield self._done(base, BUDGET_REPLY, grounded=False, refused_reason="budget_exceeded")
             return
 
-        message = strip_greeting(message)   # "hello tell me about grovator" is the question "tell me about grovator"
+        message = normalize_typos(strip_greeting(message))   # "hello tell me about grovator" is the question "tell me about grovator"; "wehre can i use it" is "where can i use it"
         parts, dropped = split_questions(message)
         if len(parts) > 1:   # several questions in one message: each is answered on its own, never just the first or the wrong one
             async for ev in self._multi(p, parts, dropped, sid, page):
@@ -478,9 +484,21 @@ class ChatService:
                                                          "with what it does. If none can, say that no kit part does it.\n\n", no_pins=True):
                     yield ev
                 return
+            if state.turns and not ents.sensors and _PLATFORM_FU.search(message) and self.appkb.is_platform_question(state.turns[-1].user, Entities()):   # still about Grovator
+                async for ev in self._general(p, sid, state, message, message, base, extra_note=PLATFORM_NOTE + "\n\n"):
+                    yield ev
+                return
+            if _COMPARE.search(message) and not ents.blocks and not self.appkb.apps:   # a recommendation from the kit's parts (3 Dec)
+                cand = list(dict.fromkeys([*ents.sensors, *self.appkb.sensors_for_project(message)]))[:3]
+                parts = self.appkb.part_names()
+                rec = self.appkb.sensor_record_text(cand, [], wiring=False, limit=3, blocks=False) if cand else ""
+                async for ev in self._general(p, sid, state, message, message, base, extra_note="KIT PARTS: " + parts + "\n\n" + (rec + "\n\n" if rec else ""),
+                                              system=COMPARE_SYSTEM, knowledge=parts + "\n" + rec, sources=["Grovator kit parts list"], no_pins=True):
+                    yield ev
+                return
             # a general concept question ("what are pins?") names no sensor; "it" / "VCC" / "the sensor" mean the sensor the student was just talking about
-            concept_q = bool(GENERAL_CUE.search(message)) and not re.search(r"\b(?:this|these|it|its|here|that one|the (?:sensor|module|device))\b", message, re.I)
-            names_thing = bool(ents.sensors or ents.blocks or ents.applications)   # a kit alone ("connect it to the esp32 kit") still needs the sensor
+            concept_q = bool(GENERAL_CUE.search(message)) and not re.search(r"\b(?:this|these|it|its|here|that one|the (?:sensor|module|device)|vcc|gnd|data|signal|trig|echo|sda|scl|tx|rx)\b", message, re.I)   # "what does the DATA pin do" is about the sensor in focus
+            names_thing = bool(ents.sensors or ((ents.blocks or ents.applications) and not _PIN_Q.search(message)))   # "the DATA pin" may look like a block title, it is still about the sensor in focus   # a kit alone ("connect it to the esp32 kit") still needs the sensor
             if not mentioned and not names_thing and not concept_q and _FOLLOW_SENSOR_Q.search(message) and not re.search(r"\brules?\b|\bwhich sensors\b", message, re.I) and not _PARTS_FIRST.search(message):
                 last = self._last_sensor(state)
                 if last:
@@ -931,7 +949,7 @@ class ChatService:
         base = {**base, "intent": Intent.general_tech.value}
         yield {"type": "meta", **base}
         app = next(iter(self.appkb.apps.values()), None) if self.appkb else None
-        roomy = converse or real_steps or system in (IDEAS_SYSTEM, PARTS_SYSTEM)   # answers that must be complete: a cut list / guide broke the chat (3 Dec)
+        roomy = converse or real_steps or system in (IDEAS_SYSTEM, PARTS_SYSTEM, COMPARE_SYSTEM)   # answers that must be complete: a cut list / guide broke the chat (3 Dec)
         budget = TurnBudget(self.s.model_copy(update={"turn_token_budget": self.s.followup_turn_token_budget, "answer_max_tokens": self.s.followup_answer_max_tokens}) if roomy else self.s,
                             spent=base.get("router_tokens", 0))
         project = f"PROJECT NOTES: the student is working on '{app.title}': {app.summary}\n\n" if app else ""
