@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     anthropic_disable_thinking: bool = True   # Claude thinks by default and the thinking uses the max_tokens budget (cut-off / empty answers); off = cheaper and complete
     llm_timeout_s: float = 20.0
     llm_max_retries: int = 3
+    llm_max_connections: int = 200     # Claude calls in flight per server process; further students wait in line
+    llm_queue_timeout_s: float = 60.0  # longest wait for a free connection before the call counts as failed
 
     # Sessions (short-term memory). "memory" = in-process fake Redis (tests/quick demo)
     redis_url: str = "memory"
@@ -27,10 +29,10 @@ class Settings(BaseSettings):
 
     # Abuse controls (Redis-backed)
     rate_limit_user_per_min: int = 20
-    rate_limit_ip_per_min: int = 60
+    rate_limit_ip_per_min: int = 3000   # a whole school shares one public IP: sized for 500+ students; the per-user limit stops flooding
     trust_proxy: bool = False          # honour X-Forwarded-For only when behind your own proxy
-    daily_token_budget_user: int = 50_000   # 0 = no limit (the owner's local .env uses 0 while testing alone)
-    daily_token_budget_org: int = 1_000_000
+    daily_token_budget_user: int = 100_000   # tokens per user per day; 0 = no limit
+    daily_token_budget_org: int = 10_000_000   # spend cap for ALL students of one org together (about 25 model answers each for 500)
     grounding_min_support: float = 0.35  # lexical; real good answers >= 0.44, plausible hallucinations <= 0.20
 
     # Phase 5 token optimisations (each can be switched off; the benchmark compares on/off)

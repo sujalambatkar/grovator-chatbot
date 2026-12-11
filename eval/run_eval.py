@@ -457,6 +457,7 @@ async def main() -> int:
         for i in fails:
             print(f"  - {i.suite}/{i.id}: {i.detail}")
     out = Path(__file__).parent / "results" / f"eval-{a.mode}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    out.parent.mkdir(exist_ok=True)   # not in a fresh checkout (gitignored)
     out.write_text(json.dumps({"mode": a.mode, "items": [i.__dict__ for i in allp]}, indent=1))
     print(f"\nresults: {out.relative_to(ROOT)}")
     if gate_fail:

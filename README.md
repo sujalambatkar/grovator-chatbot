@@ -23,11 +23,11 @@ Grovator's sensors, kits, block code and platform, refuses everything else, and 
 | Area | What it does | Where |
 |---|---|---|
 | **Knowledge base** | Real Grovator ESP32 IoT Gateway dataset (sensors, kits, pin rules); ~58 sensors, 2 kits; files, not code | `backend/knowledge_src/hardware/`, `backend/knowledge/` |
-| **Block palette** | All 201 blocks of the block editor: where a block is, which blocks a sensor/category has, what a block does (0 tokens) | `backend/knowledge/blocks/`, `app/chat/appkb.py` |
+| **Block palette** | All 201 blocks of the block editor: where a block is, which blocks a sensor/category has, what a block does (0 tokens) | `backend/knowledge/blocks/`, `app/chat/appkb/` |
 | **Grovator FAQ** | 219 student questions from Grovator's two question sheets (platform + block code). An exact match is answered from the file (0 tokens); otherwise the 3 nearest entries are given to the model as notes. Example: *"where is the else block?"* → else / else if are in the settings of the **If … do** block (drag and drop) | `backend/knowledge/faq/{platform,block_code}.yaml`, `app/chat/faq.py` |
-| **Sensor answers** | What it is, how to connect it, voltage, blocks, how it measures: from the files. Ready-made cards only when every word of the question is covered; anything else ("what is it made of", "used in") goes to the model with the sensor's record | `app/chat/appkb.py`, `app/chat/canned.py` |
-| **Application ideas** | "Give examples of ultrasonic sensor applications", "what can I build with a flame sensor, a buzzer and a servo?": 3 short ideas using exactly those sensors. A real-world problem ("agriculture wastes too much water, what to do?") gets 3 ideas built from the kit's own parts list (soil moisture + water pump, rain sensors, flow sensor + display). Only the ideas, never a full build guide | `app/chat/service.py` (`_IDEAS`, `_PROBLEM`), `config/system_prompt.yaml` (`ideas_system`) |
-| **Tutor follow-ups** | "Which of these measures distance?" (answered from each sensor's own description), "how do I create these projects step by step", "let's build the second one", "how do I build a parking sensor": a short guide with the parts and wiring, the real block names in order, and a test step. "You are not answering properly" gets just "Sorry about that." Gaps always say "ask your teacher", never "check the documentation" | `app/chat/service.py` (`_build_guide`), `app/chat/appkb.py` (`capability`, `build_notes`) |
+| **Sensor answers** | What it is, how to connect it, voltage, blocks, how it measures: from the files. Ready-made cards only when every word of the question is covered; anything else ("what is it made of", "used in") goes to the model with the sensor's record | `app/chat/appkb/`, `app/chat/canned.py` |
+| **Application ideas** | "Give examples of ultrasonic sensor applications", "what can I build with a flame sensor, a buzzer and a servo?": 3 short ideas using exactly those sensors. A real-world problem ("agriculture wastes too much water, what to do?") gets 3 ideas built from the kit's own parts list (soil moisture + water pump, rain sensors, flow sensor + display). Only the ideas, never a full build guide | `app/chat/patterns.py` (`_IDEAS`, `_PROBLEM`), `app/chat/routes.py`, `config/system_prompt.yaml` (`ideas_system`) |
+| **Tutor follow-ups** | "Which of these measures distance?" (answered from each sensor's own description), "how do I create these projects step by step", "let's build the second one", "how do I build a parking sensor": a short guide with the parts and wiring, the real block names in order, and a test step. "You are not answering properly" gets just "Sorry about that." Gaps always say "ask your teacher", never "check the documentation" | `app/chat/projects.py` (`_build_guide`), `app/chat/appkb/` (`capability`, `build_notes`) |
 | **Follow-up questions** | The session remembers the sensor being discussed: "it" always means that sensor, never one the bot mentioned in passing. "Can I use it with the buzzer" keeps both. Asking about a block or lesson moves "it" off the sensor | `app/chat/service.py` (`_last_sensor`), `app/memory/session.py` |
 | **General knowledge** | Uses, how it works, what it is made of, advantages may use general knowledge about that kind of sensor; pins, voltages and block names never do | `service._GENERAL_KIND` |
 | **Off-topic / unsafe** | Refused with fixed replies (0 tokens). A mixed message ("how do I log in and what is an apple") is split and only the Grovator half is answered | `guardrails/`, `app/chat/splitter.py` |
@@ -129,7 +129,7 @@ queued in `GAPS.md` for a person to check): `python -m ingest.vision path/to/ima
 ```bash
 # backend (needs an Anthropic key in backend/.env; DEMO_MODE=true lets the demo page log in without a token)
 cd backend
-uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt
 cp .env.example .env            # put your ANTHROPIC_API_KEY in .env (never in .env.example); keep DEMO_MODE=true
 .venv/bin/python -m uvicorn app.main:app --port 8001
 
@@ -145,6 +145,66 @@ deterministic stand-in LLM (dev/E2E only).
 
 Optional persistent setup: `docker compose up -d` (Qdrant + Redis), set `QDRANT_URL` / `REDIS_URL`, then run
 `python -m scripts.ingest`.
+
+## Running for many students (500+ at once)
+
+The default local setup (`uvicorn` alone, in-memory stores) is for development. For a class or school, do all of these.
+
+**1. Give every student their own login token.** The JWT's `sub` must be different for each student. The built-in single
+login and the demo session give everyone the **same** id, so all students together would share one limit of 20 messages
+a minute and one daily token budget. Use them for demos only.
+
+**2. Run real Redis and Qdrant, and several server processes.**
+
+```bash
+docker compose up -d                     # Qdrant + Redis
+cd backend                               # in .env: ENVIRONMENT=production, REDIS_URL=redis://..., QDRANT_URL=http://...
+.venv/bin/python -m scripts.ingest       # once, and again after the knowledge files change
+.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --workers 4
+```
+
+Redis holds sessions, rate limits and budgets, so the processes must share it (never `memory` with more than one worker).
+Each process loads its own embedding model, so allow about 0.5 GB of RAM per worker.
+
+**3. Check these settings** (`backend/.env`):
+
+| Setting | Default | Why it matters with many students |
+|---|---|---|
+| `RATE_LIMIT_IP_PER_MIN` | `3000` | A school shares one public IP. A low value refuses most of the class (HTTP 429) |
+| `RATE_LIMIT_USER_PER_MIN` | `20` | Stops one student flooding the bot |
+| `TRUST_PROXY` | `false` | Set `true` only behind your own reverse proxy, otherwise everyone looks like the proxy's one IP |
+| `DAILY_TOKEN_BUDGET_ORG` | `10000000` | Spend cap for all students together. When it is used up, everyone gets the "limit reached" message |
+| `LLM_MAX_CONNECTIONS` | `200` | Claude calls in flight per worker; further students wait in line |
+| `LLM_QUEUE_TIMEOUT_S` | `60` | Longest wait in that line |
+
+A `.env` copied from an older `.env.example` still has the old values (`60` and `1000000`): update it.
+
+**4. Check your Anthropic rate limits** (Console, Limits page). If all 500 students asked within one minute and every
+question needed Claude, that is roughly 350,000 input and 100,000 output tokens a minute (an estimate from 600-900 tokens
+per answer). Pre-written and repeated answers cost nothing, so real traffic is lower. When Claude says "too busy" (429 or
+529) the server waits as long as it asks (up to 8 s) and retries.
+
+**5. Load test before a big class.** This uses a fake Claude that takes about 3 s per call, so it is free:
+
+```bash
+cd backend
+FAKE_LLM_DELAY_S=3 REAL_LIMITS=1 .venv/bin/python -m uvicorn scripts.serve_fake:app --port 8765 --workers 4
+.venv/bin/python -m scripts.load_test --students 500 --spread 60    # second terminal; --spread 0 = all at once
+```
+
+(With `--workers 4` also set `REDIS_URL` to a real Redis.)
+
+Measured on 11 Dec 2026 on one Mac (10 cores), 2 messages per student, fake Claude, all from one IP:
+
+| Setup | Students | Result | Typical / slow answer (p50 / p95) |
+|---|---|---|---|
+| 1 worker, in memory | 500 over 60 s | 1000 of 1000 answered | 2.6 s / 6.2 s |
+| 1 worker, in memory | 500 in the same instant | 756 of 1000; 244 connections refused | 3.3 s / 9.2 s |
+| 4 workers, real Redis | 500 over 60 s | 1000 of 1000 answered | 2.6 s / 6.3 s |
+| 4 workers, real Redis | 500 in the same instant | 1000 of 1000 answered | 6.1 s / 13.1 s |
+
+**What this does not show:** real Claude speed and rate limits, a Qdrant server (the test used the in-memory index in each
+worker), a network between the machines, or a Linux production host. Repeat a small run on the real setup first.
 
 ## Embedding the widget in the real Grovator frontend
 
@@ -179,8 +239,8 @@ keyboard + screen-reader support, dark mode, full screen on phones.
 | `ENVIRONMENT` | `development` | `production` refuses to start with a weak secret, no API key, in-memory stores, demo mode or localhost CORS |
 | `REDIS_URL` / `QDRANT_URL` | `memory` | `memory` = in-process (dev only) |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated. `*` is ignored |
-| `RATE_LIMIT_USER_PER_MIN` / `RATE_LIMIT_IP_PER_MIN` | `20` / `60` | 429 + `Retry-After`. `X-Forwarded-For` honoured only with `TRUST_PROXY=true` |
-| `DAILY_TOKEN_BUDGET_USER` / `_ORG` | `50000` / `1000000` | Friendly message when a student or organisation runs out for the day |
+| `RATE_LIMIT_USER_PER_MIN` / `RATE_LIMIT_IP_PER_MIN` | `20` / `3000` | 429 + `Retry-After`. `X-Forwarded-For` honoured only with `TRUST_PROXY=true` |
+| `DAILY_TOKEN_BUDGET_USER` / `_ORG` | `100000` / `10000000` | Friendly message when a student or organisation runs out for the day |
 | `ENABLE_SEMANTIC_CACHE`, `ENABLE_ROUTER_SHORTCUT`, `LAZY_SUMMARY`, `ENABLE_COMPRESSION` | `true` | Token optimisations; switch off to compare |
 | `MIN_RETRIEVAL_SCORE`, `GROUNDING_MIN_SUPPORT` | `0.55`, `0.35` | Retrieval and grounding thresholds |
 | `USAGE_LOG_DIR` | `logs` | JSONL per request; contains no message text. `""` disables |

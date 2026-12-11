@@ -34,14 +34,22 @@ class SessionState:
     answers: dict = field(default_factory=dict)  # question key -> {answer, sources, intent, grounded}: model answers of THIS session, reused for a repeat (0 tokens)
 
 
+REDIS_MAX_CONNECTIONS = 200   # per server process
+REDIS_WAIT_S = 20             # longest wait for a free connection
+
+
 def make_redis(url: str):
     if url == "memory":
         import fakeredis.aioredis
 
-        return fakeredis.aioredis.FakeRedis(decode_responses=True)
+        # in-process, a "connection" costs nothing: never refuse one (the default limit is 100)
+        return fakeredis.aioredis.FakeRedis(decode_responses=True, max_connections=100_000)
     import redis.asyncio as redis
 
-    return redis.from_url(url, decode_responses=True)
+    # BlockingConnectionPool: a burst WAITS for a free connection; the default pool raises "Too many connections" at 100
+    pool = redis.BlockingConnectionPool.from_url(url, decode_responses=True, max_connections=REDIS_MAX_CONNECTIONS,
+                                                 timeout=REDIS_WAIT_S)
+    return redis.Redis(connection_pool=pool)
 
 
 class SessionStore:

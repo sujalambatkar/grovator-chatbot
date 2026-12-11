@@ -1,16 +1,16 @@
-fastapi
-uvicorn[standard]
-pydantic>=2
-pydantic-settings
-fastembed
-qdrant-client
-rank-bm25
-tiktoken
-redis
-pyjwt
-python-frontmatter
-pytest
-pytest-asyncio
-httpx
-fakeredis
-pyyaml
+# Runtime dependencies, pinned to the versions the tests pass with. Upgrade on purpose, then run the tests.
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+fastembed==0.9.1
+numpy==2.4.6
+qdrant-client==1.20.0
+rank-bm25==0.2.2
+tiktoken==0.14.0
+redis==8.1.0
+fakeredis==2.40.0        # also used at runtime when REDIS_URL=memory
+httpx==0.28.1
+pyjwt==2.15.1
+python-frontmatter==1.3.0
+pyyaml==6.0.4

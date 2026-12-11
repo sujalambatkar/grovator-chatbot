@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import random
 import time
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Protocol
@@ -19,6 +20,19 @@ def _out(default: int) -> int:
     return min(default, cap) if cap else default
 
 log = logging.getLogger("grovator.llm")
+
+MAX_RETRY_AFTER_S = 8.0   # a student is waiting: never pause longer than this, whatever the API asks
+
+
+def _retry_pause(attempt: int, retry_after: str | None) -> float:
+    """Seconds before the next try: what the API asked for (capped), else exponential backoff. Jitter keeps a burst of
+    refused requests from all returning in the same instant."""
+    base = 0.5 * 2**attempt
+    try:
+        asked = float(retry_after) if retry_after else 0.0
+    except ValueError:
+        asked = 0.0
+    return max(base, min(asked, MAX_RETRY_AFTER_S)) + random.uniform(0, 0.5)
 
 
 @dataclass
@@ -70,7 +84,11 @@ class AnthropicLLMClient:
         if http is None:
             import httpx
 
-            http = httpx.AsyncClient(timeout=settings.llm_timeout_s)
+            http = httpx.AsyncClient(
+                timeout=httpx.Timeout(settings.llm_timeout_s, pool=settings.llm_queue_timeout_s),
+                limits=httpx.Limits(max_connections=settings.llm_max_connections,
+                                    max_keepalive_connections=settings.llm_max_connections),
+            )
         self._http = http
 
     @staticmethod
@@ -113,6 +131,7 @@ class AnthropicLLMClient:
         last: str = "unknown"
         for attempt in range(self.s.llm_max_retries):
             t0 = time.perf_counter()
+            retry_after = None
             try:
                 resp = await self._http.post(self.URL, json=body, headers=headers)
                 if resp.status_code == 200:
@@ -129,12 +148,13 @@ class AnthropicLLMClient:
                     log.info("llm_call model=%s in=%d out=%d ms=%d", model, result.input_tokens, result.output_tokens, result.latency_ms)
                     return result
                 last = f"HTTP {resp.status_code}"
+                retry_after = resp.headers.get("retry-after")
                 if not (resp.status_code in (429, 529) or resp.status_code >= 500):
                     break  # 400/401/403/404: retrying cannot help (bad key, unknown model, bad request)
             except Exception as exc:  # noqa: BLE001 - network/timeout; classified by type name only (never the message)
                 last = type(exc).__name__
             if attempt < self.s.llm_max_retries - 1:
-                await asyncio.sleep(0.5 * 2**attempt)
+                await asyncio.sleep(_retry_pause(attempt, retry_after))
         raise LLMError(f"LLM call failed for {model}: {last}")
 
     async def answer(self, messages: list[dict[str, str]]) -> LLMResult:
